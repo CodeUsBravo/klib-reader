@@ -378,7 +378,8 @@ describe('mountAdditionalFonts', () => {
   it('should not mount CJK fonts when isCJK is false', async () => {
     await mountAdditionalFonts(document, false);
 
-    const styles = document.head.querySelectorAll('style');
+    // KLib Reader: only its own bundled fonts (styles/klibFonts.ts).
+    const styles = document.head.querySelectorAll('style:not([data-klib-fonts])');
     expect(styles.length).toBe(0);
 
     const links = document.head.querySelectorAll('link');
@@ -490,9 +491,9 @@ describe('mountAdditionalFonts', () => {
       const offline = await failOffline();
 
       await vi.waitFor(() =>
-        expect(offline.head.querySelector('style')?.textContent ?? '').toContain(
-          'font-family: Bitter',
-        ),
+        expect(
+          offline.head.querySelector('style:not([data-klib-fonts])')?.textContent ?? '',
+        ).toContain('font-family: Bitter'),
       );
     });
 
@@ -501,7 +502,7 @@ describe('mountAdditionalFonts', () => {
       await vi.waitFor(() => expect(env.appService.readFile).toHaveBeenCalled());
       await flush();
 
-      expect(offline.head.querySelector('style')).toBeNull();
+      expect(offline.head.querySelector('style:not([data-klib-fonts])')).toBeNull();
     });
 
     it('keeps nothing on the web, where the service worker caches the stylesheet', async () => {
@@ -512,7 +513,7 @@ describe('mountAdditionalFonts', () => {
 
       expect(env.appService.writeFile).not.toHaveBeenCalled();
       expect(localStorage.length).toBe(0);
-      expect(offline.head.querySelector('style')).toBeNull();
+      expect(offline.head.querySelector('style:not([data-klib-fonts])')).toBeNull();
     });
   });
 });

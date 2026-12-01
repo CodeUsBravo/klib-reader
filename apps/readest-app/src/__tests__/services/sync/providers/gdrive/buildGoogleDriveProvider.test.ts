@@ -15,6 +15,7 @@ vi.mock('@/utils/bridge', () => ({
 
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { isSyncKeychainAvailable } from '@/utils/bridge';
+import { KLIB_GOOGLE_CLIENT_ID, KLIB_GOOGLE_WEB_CLIENT_ID } from '@/klib';
 import {
   buildGoogleDriveProvider,
   getGoogleClientId,
@@ -29,13 +30,14 @@ afterEach(() => {
 });
 
 describe('buildGoogleDriveProvider', () => {
-  test('falls back to the baked official client id when the env override is unset', async () => {
+  // KLib Reader: the baked default is KLib's own client (klib.ts), never Readest's.
+  test('falls back to KLib\u2019s own client id when the env override is unset', async () => {
     vi.stubEnv('NEXT_PUBLIC_GOOGLE_CLIENT_ID', '');
-    expect(getGoogleClientId()).toMatch(/\.apps\.googleusercontent\.com$/);
-    // With a baked default + keychain, Drive builds even without an env override.
+    expect(getGoogleClientId()).toBe(KLIB_GOOGLE_CLIENT_ID || undefined);
     vi.mocked(isTauriAppPlatform).mockReturnValue(true);
     vi.mocked(isSyncKeychainAvailable).mockResolvedValue({ available: true });
-    expect(await buildGoogleDriveProvider()).not.toBeNull();
+    // Without a client id Drive is unavailable rather than half-built.
+    expect(!!(await buildGoogleDriveProvider())).toBe(!!KLIB_GOOGLE_CLIENT_ID);
   });
 
   test('the env override wins over the baked default', () => {
@@ -66,15 +68,10 @@ describe('buildGoogleDriveProvider', () => {
     expect(provider?.rootPath).toBe('/');
   });
 
-  test('web: falls back to the baked official web client id when the env override is unset', async () => {
+  test('web: falls back to KLib\u2019s own web client id when the env override is unset', () => {
     vi.stubEnv('NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID', '');
     vi.mocked(isWebAppPlatform).mockReturnValue(true);
-    expect(getGoogleWebClientId()).toMatch(/\.apps\.googleusercontent\.com$/);
-    const provider = await buildGoogleDriveProvider();
-    expect(provider).not.toBeNull();
-    expect(provider?.rootPath).toBe('/');
-    // The web path never touches the keychain.
-    expect(isSyncKeychainAvailable).not.toHaveBeenCalled();
+    expect(getGoogleWebClientId()).toBe(KLIB_GOOGLE_WEB_CLIENT_ID || undefined);
   });
 
   test('web: the env override wins over the baked web default', async () => {

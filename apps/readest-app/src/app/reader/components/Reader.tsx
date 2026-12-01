@@ -29,6 +29,7 @@ import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { KeyboardShortcutsHelp } from '@/components/KeyboardShortcutsHelp';
 import { UpdaterWindow } from '@/components/UpdaterWindow';
 import { ProofreadRulesManager } from './ProofreadRules';
+import KLibDimOverlay from './KLibDimOverlay';
 import { Toast } from '@/components/Toast';
 import { getLocale } from '@/utils/misc';
 import { initDayjs } from '@/utils/time';
@@ -179,6 +180,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
         <UpdaterWindow />
         <ProofreadRulesManager />
         <Toast />
+        <KLibDimOverlay />
       </Suspense>
     </div>
   ) : (

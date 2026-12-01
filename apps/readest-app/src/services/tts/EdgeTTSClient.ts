@@ -7,6 +7,7 @@ import { CachingProvider, type TTSCacheStore } from './providers/cache';
 import { EdgeSpeechProvider } from './providers/edge';
 import { SpeechProvider } from './providers/types';
 import { TTSController } from './TTSController';
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 
 // Everything engine-independent (scheduler, playout, word tracking, preload)
 // lives in BufferedTTSClient; the Edge specifics live in EdgeSpeechProvider.
@@ -51,15 +52,23 @@ export class EdgeTTSClient extends BufferedTTSClient {
     // native WebSocket (with full headers) is the only Edge transport — a
     // failure there means offline or Edge itself is down, so never fall back
     // to the proxy, which would fire cross-origin /api/tts/edge requests.
-    if (await this.#edgeProvider.init('wss')) {
-      this.initialized = true;
-      return true;
+    // KLib: Edge turns away some connections with HTTP 429 (too many
+    // requests). On the apps wss is the only Edge path, so a probe refused
+    // outright gets two more tries; one that timed out is not retried, so a
+    // dead network still gives up after five seconds.
+    const wssTries = isTauriAppPlatform() ? 3 : 1;
+    for (let tryNo = 1; tryNo <= wssTries; tryNo++) {
+      const started = Date.now();
+      if (await this.#edgeProvider.init('wss')) {
+        this.initialized = true;
+        return true;
+      }
+      if (Date.now() - started >= 4000) break;
     }
-    if (
-      !isTauriAppPlatform() &&
-      this.controller?.isAuthenticated &&
-      (await this.#edgeProvider.init('https'))
-    ) {
+    // KLib has no accounts: its own /api/tts/edge route serves KLib's site
+    // without a sign-in (utils/klibServer.ts), so the fallback is always open.
+    const canUseProxy = this.controller?.isAuthenticated || !KLIB_ACCOUNTS_ENABLED;
+    if (!isTauriAppPlatform() && canUseProxy && (await this.#edgeProvider.init('https'))) {
       this.initialized = true;
       return true;
     }
@@ -71,7 +80,7 @@ export class EdgeTTSClient extends BufferedTTSClient {
       this.initialized = true;
       return true;
     }
-    if (!this.controller?.isAuthenticated) {
+    if (!this.controller?.isAuthenticated && KLIB_ACCOUNTS_ENABLED) {
       this.controller?.dispatchEvent(new CustomEvent('tts-need-auth'));
     }
     this.initialized = false;

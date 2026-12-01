@@ -53,6 +53,15 @@ export interface ReadEraDoc {
   position?: ReadEraPosition;
   citations: ReadEraNote[];
   bookmarks: ReadEraNote[];
+  /** KLib Reader: the reader's star rating (`doc_rating`) and review text. */
+  review?: ReadEraReview;
+}
+
+export interface ReadEraReview {
+  /** 1 to 5 stars; unset when not rated. */
+  rating?: number;
+  text?: string;
+  updatedAt: number;
 }
 
 export interface ReadEraBookMatch {
@@ -121,6 +130,28 @@ const parseNotes = (value: unknown): ReadEraNote[] => {
   return value.map(parseNote).filter((note): note is ReadEraNote => note !== null);
 };
 
+/**
+ * KLib Reader: a ReadEra review is a note in the document's `reviews` list
+ * (`note_body` the text, `note_mark` the stars), and `doc_rating` repeats the
+ * stars. ReadEra keeps `doc_review_time` on books whose review was deleted, so
+ * only a rating or a text makes a review.
+ */
+const parseReview = (
+  data: Record<string, unknown>,
+  reviews: ReadEraNote[],
+): ReadEraReview | undefined => {
+  const note = reviews.reduce<ReadEraNote | undefined>(
+    (latest, item) => (!latest || item.updatedAt > latest.updatedAt ? item : latest),
+    undefined,
+  );
+  const stars = asNumber(data['doc_rating']) || note?.mark || 0;
+  const rating = stars >= 1 && stars <= 5 ? Math.round(stars) : undefined;
+  const text = note?.body.trim() || undefined;
+  if (!rating && !text) return undefined;
+  const updatedAt = note?.updatedAt ?? asNumber(data['doc_review_time']) ?? Date.now();
+  return { rating, text, updatedAt };
+};
+
 const parseDoc = (value: unknown): ReadEraDoc | null => {
   const record = asRecord(value);
   const data = asRecord(record?.['data']);
@@ -137,6 +168,7 @@ const parseDoc = (value: unknown): ReadEraDoc | null => {
     position: parseReadEraPosition(data['doc_position']),
     citations: parseNotes(record?.['citations']),
     bookmarks: parseNotes(record?.['bookmarks']),
+    review: parseReview(data, parseNotes(record?.['reviews'])),
   };
 };
 

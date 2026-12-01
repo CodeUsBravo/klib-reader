@@ -854,8 +854,10 @@ export class EdgeSpeechTTS {
           }
         });
 
-        ws.addEventListener('error', () => {
-          reject(new Error('WebSocket error occurred.'));
+        ws.addEventListener('error', (event: { message?: string }) => {
+          // In Node, `ws` says why (e.g. "Unexpected server response: 403").
+          const detail = event?.message ? ` ${event.message}` : '';
+          reject(new Error(`WebSocket error occurred.${detail}`));
         });
       });
     }

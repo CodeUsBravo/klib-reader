@@ -16,8 +16,9 @@
  *   the ☰ button in the library's top bar.
  *
  * Sections reuse views Readest already has (reading-status groups, the
- * library's group-by modes, the vocabulary list). Sections whose feature is not
- * built yet show as "Soon" so the menu keeps ReadEra's structure.
+ * library's group-by modes, the vocabulary list); Quotes opens KLib's all-notes
+ * page (components/klib/QuotesDialog). Sections whose feature is not built yet
+ * show as "Soon" so the menu keeps ReadEra's structure.
  */
 import clsx from 'clsx';
 import Image from 'next/image';
@@ -47,6 +48,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
+import { setQuotesDialogVisible } from '@/components/klib/QuotesDialog';
 import { md5Fingerprint } from '@/utils/md5';
 import { navigateToLibrary } from '@/utils/nav';
 import { isInKLibList, klibListGroupId, klibListParams } from '../utils/klibLists';
@@ -133,7 +135,12 @@ const useMenuGroups = (): MenuEntry[][] => {
         { id: 'folders', label: _('Folders'), Icon: PiFolderSimple, soon: true },
       ],
       [
-        { id: 'quotes', label: _('Quotes'), Icon: PiQuotes, soon: true },
+        {
+          id: 'quotes',
+          label: _('Quotes'),
+          Icon: PiQuotes,
+          onSelect: () => setQuotesDialogVisible(true),
+        },
         {
           id: 'dictionary',
           label: _('Dictionary'),

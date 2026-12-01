@@ -3,6 +3,7 @@ import { Book, BookConfig, BookNote } from '@/types/book';
 import { resolveReferencePageCount } from '@/utils/progress';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
+import { isRemoteReviewNewer } from '@/services/klib/bookReview';
 import { RemoteBookConfig } from './wire';
 
 /**
@@ -165,6 +166,8 @@ export const mergeBookMetadata = (local: Book, remote: Book): Book => {
     merged.readingStatus = remote.readingStatus;
     merged.readingStatusUpdatedAt = remote.readingStatusUpdatedAt;
   }
+  // KLib Reader: the reader's review merges on its own clock, like readingStatus.
+  if (isRemoteReviewNewer(local, remote)) merged.klibReview = remote.klibReview;
   // The metadata group (title, author, tags, metadata) additionally merges on
   // its own metadataUpdatedAt clock — the client-side mirror of the native
   // server merge (issue #5438, same shape as the readingStatus clause above).
@@ -236,7 +239,9 @@ export const isRemoteBookClockNewer = (local: Book, remote: Book): boolean =>
  */
 export const isRemoteBookRowNewer = (local: Book, remote: Book): boolean =>
   isRemoteBookClockNewer(local, remote) ||
-  (remote.groupUpdatedAt ?? 0) > (local.groupUpdatedAt ?? 0);
+  (remote.groupUpdatedAt ?? 0) > (local.groupUpdatedAt ?? 0) ||
+  // KLib Reader: a review edit, like a group edit, moves no bytes.
+  isRemoteReviewNewer(local, remote);
 
 export const shouldApplyRemoteBookMetadata = (local: Book, remote: Book): boolean =>
   !remote.deletedAt && !local.deletedAt && isRemoteBookRowNewer(local, remote);

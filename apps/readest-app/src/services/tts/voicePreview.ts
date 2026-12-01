@@ -1,3 +1,4 @@
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 import { EdgeSpeechTTS } from '@/libs/edgeTTS';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -128,13 +129,14 @@ const playAudio = (data: ArrayBuffer, rate: number, signal: AbortSignal, onStart
 
 // The free wss transport is blocked on some networks; signed-in web readers
 // fall back to the proxy route, as reading does (EdgeTTSClient.init).
+// KLib has no accounts, so its own proxy route is open to every reader.
 const synthesizeEdge = async ({ voiceId, lang, text }: VoicePreview) => {
   const payload = { lang, text, voice: voiceId, rate: 1, pitch: 1 };
   try {
     return (await new EdgeSpeechTTS('wss').createAudioData(payload)).data;
   } catch (error) {
     if (isTauriAppPlatform()) throw error;
-    if (!(await getAccessToken())) throw new Error('NOT_AUTHENTICATED');
+    if (KLIB_ACCOUNTS_ENABLED && !(await getAccessToken())) throw new Error('NOT_AUTHENTICATED');
     return (await new EdgeSpeechTTS('https').createAudioData(payload)).data;
   }
 };

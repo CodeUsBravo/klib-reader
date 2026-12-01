@@ -3,6 +3,7 @@ import { getRuntimeConfig } from '@/services/runtimeConfig';
 import { isCJKEnv } from '@/utils/misc';
 import { getFilename } from '@/utils/path';
 import { md5Fingerprint } from '@/utils/md5';
+import { mountKLibFonts } from './klibFonts';
 
 export type FontFormat = 'ttf' | 'otf' | 'woff' | 'woff2';
 
@@ -172,6 +173,8 @@ export const mountAdditionalFonts = async (document: Document, isCJK = false) =>
     style.textContent = fontFaces;
     document.head.appendChild(style);
   }
+  // KLib Reader: fonts bundled with the app (styles/klibFonts.ts).
+  mountKLibFonts(document);
 
   const parser = new DOMParser();
   const linksDocument = parser.parseFromString(links, 'text/html');

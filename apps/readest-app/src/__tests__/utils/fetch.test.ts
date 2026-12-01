@@ -127,14 +127,17 @@ describe('fetchWithAuth', () => {
     vi.restoreAllMocks();
   });
 
-  it('throws when not authenticated (no token)', async () => {
+  // KLib has no accounts (KLIB_ACCOUNTS_ENABLED is false), so a request
+  // without a token goes out without an Authorization header instead of failing.
+  it('sends the request without a token when there is no account', async () => {
     vi.mocked(getAccessToken).mockResolvedValueOnce(null);
+    mockFetch.mockResolvedValueOnce(new Response('OK', { status: 200 }));
 
-    await expect(fetchWithAuth('https://api.example.com/data', { method: 'GET' })).rejects.toThrow(
-      'Not authenticated',
-    );
+    await fetchWithAuth('https://api.example.com/data', { method: 'GET' });
 
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const sent = mockFetch.mock.calls[0]![1] as RequestInit;
+    expect(sent.headers).not.toHaveProperty('Authorization');
   });
 
   it('adds Authorization header with Bearer token', async () => {
@@ -180,6 +183,36 @@ describe('fetchWithAuth', () => {
 
     await expect(fetchWithAuth('https://api.example.com', { method: 'GET' })).rejects.toThrow(
       'Access denied',
+    );
+  });
+
+  // The Edge voice route answers { error: { message, type } }.
+  it('reports the message of an error object', async () => {
+    vi.mocked(getAccessToken).mockResolvedValueOnce(null);
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      statusText: 'Internal Server Error',
+      json: async () => ({ error: { message: 'Unexpected server response: 429', type: 'x' } }),
+    });
+
+    await expect(fetchWithAuth('https://api.example.com', { method: 'POST' })).rejects.toThrow(
+      'Unexpected server response: 429',
+    );
+    expect(console.error).toHaveBeenCalledWith('Error:', 'Unexpected server response: 429');
+  });
+
+  it('copes with an error answer that is not JSON', async () => {
+    vi.mocked(getAccessToken).mockResolvedValueOnce(null);
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      statusText: 'Bad Gateway',
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    });
+
+    await expect(fetchWithAuth('https://api.example.com', { method: 'GET' })).rejects.toThrow(
+      'Request failed',
     );
   });
 

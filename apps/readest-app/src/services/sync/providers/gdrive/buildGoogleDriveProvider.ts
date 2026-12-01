@@ -11,6 +11,7 @@
  */
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
+import { KLIB_GOOGLE_CLIENT_ID, KLIB_GOOGLE_WEB_CLIENT_ID } from '@/klib';
 import type { FileSyncProvider } from '@/services/sync/file/provider';
 import { createGoogleDriveProvider, type FetchFn } from './GoogleDriveProvider';
 import { createGoogleDriveAuth } from './googleDriveAuth';
@@ -27,11 +28,11 @@ import { createDriveTokenPersistence } from './driveTokenStore';
  * the manifest schemes to match). The client id is NOT a secret — it ships
  * inside the app binary.
  */
-const OFFICIAL_GOOGLE_CLIENT_ID =
-  '209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq.apps.googleusercontent.com';
+// KLib Reader: its own Google client (klib.ts) instead of Readest's.
+const OFFICIAL_GOOGLE_CLIENT_ID = KLIB_GOOGLE_CLIENT_ID;
 
 export const getGoogleClientId = (): string | undefined =>
-  process.env['NEXT_PUBLIC_GOOGLE_CLIENT_ID'] || OFFICIAL_GOOGLE_CLIENT_ID;
+  process.env['NEXT_PUBLIC_GOOGLE_CLIENT_ID'] || OFFICIAL_GOOGLE_CLIENT_ID || undefined;
 
 /**
  * The official Readest **Web-type** Google OAuth client id used by the browser
@@ -42,11 +43,11 @@ export const getGoogleClientId = (): string | undefined =>
  * `NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID` and must register their own deploy origin
  * on that client.
  */
-const OFFICIAL_GOOGLE_WEB_CLIENT_ID =
-  '209390247301-585tc3dohg4c02588uvah5d32hg6dneq.apps.googleusercontent.com';
+// KLib Reader: its own Web client (klib.ts) instead of Readest's.
+const OFFICIAL_GOOGLE_WEB_CLIENT_ID = KLIB_GOOGLE_WEB_CLIENT_ID;
 
 export const getGoogleWebClientId = (): string | undefined =>
-  process.env['NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID'] || OFFICIAL_GOOGLE_WEB_CLIENT_ID;
+  process.env['NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID'] || OFFICIAL_GOOGLE_WEB_CLIENT_ID || undefined;
 
 /** Native `fetch` bypasses the WebView CSP for the googleapis.com hosts. */
 const resolveFetch = (): FetchFn =>

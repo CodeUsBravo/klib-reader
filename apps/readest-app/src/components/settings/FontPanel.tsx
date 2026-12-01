@@ -24,6 +24,7 @@ import { getOSPlatform, isCJKEnv } from '@/utils/misc';
 import { getSysFontsList } from '@/utils/bridge';
 import { isCJKStr } from '@/utils/lang';
 import { isTauriAppPlatform } from '@/services/environment';
+import { KLIB_BUNDLED_FONTS } from '@/styles/klibFonts';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { saveViewSettings } from '@/helpers/settings';
 import type { ViewSettings } from '@/types/book';
@@ -383,6 +384,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
               ...customFonts,
               ...SERIF_FONTS.filter(filterNonFreeFonts),
               ...CJK_SERIF_FONTS,
+              ...KLIB_BUNDLED_FONTS,
             ]}
             moreOptions={sysFonts}
             selected={serifFont}
@@ -397,6 +399,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
               ...customFonts,
               ...SANS_SERIF_FONTS.filter(filterNonFreeFonts),
               ...CJK_SANS_SERIF_FONTS,
+              ...KLIB_BUNDLED_FONTS,
             ]}
             moreOptions={sysFonts}
             selected={sansSerifFont}

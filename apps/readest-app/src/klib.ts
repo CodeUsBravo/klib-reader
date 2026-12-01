@@ -43,3 +43,18 @@ export const KLIB_TELEMETRY_ENABLED = false;
 
 /** New installs start with an empty library instead of Readest's sample books from its CDN. */
 export const KLIB_DEMO_BOOKS_ENABLED = false;
+
+/**
+ * KLIB_GOOGLE_CLIENT_ID / KLIB_GOOGLE_WEB_CLIENT_ID: KLib Reader's own Google
+ * sign-in for Google Drive sync, from KLib's Google Cloud project (Personal mode).
+ * - KLIB_GOOGLE_CLIENT_ID is an iOS-type client. The Android, Windows and Linux
+ *   apps all use it: its redirect, com.googleusercontent.apps.<id>:/oauthredirect,
+ *   must also be listed in src-tauri/tauri.conf.json (deep-link) and
+ *   src-tauri/gen/android/app/src/main/AndroidManifest.xml. A test checks this.
+ * - KLIB_GOOGLE_WEB_CLIENT_ID is a Web-type client for the web version; Google
+ *   only sends its sign-in back to the addresses registered on that client.
+ * Neither is a secret: they ship inside the app. While one is empty, Google Drive
+ * is hidden on that platform. Readest's own clients are never used.
+ */
+export const KLIB_GOOGLE_CLIENT_ID = '';
+export const KLIB_GOOGLE_WEB_CLIENT_ID = '';

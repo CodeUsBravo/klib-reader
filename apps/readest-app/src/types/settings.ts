@@ -551,6 +551,8 @@ export interface SystemSettings {
   screenBrightness: number;
   autoScreenBrightness: boolean;
   swipeBrightnessGesture: boolean;
+  /** KLib Reader: extra darkening below the lowest brightness, 0-80 (%). Per device. */
+  klibExtraDim?: number;
   hardwarePageTurner: HardwarePageTurnerSettings;
   /**
    * Replay a connected controller's buttons and sticks as key events in the

@@ -233,6 +233,42 @@
   font-display: swap;
 }
 
+/* KLib Reader: OpenDyslexic, bundled (SIL OFL 1.1, public/fonts/opendyslexic). */
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('/fonts/opendyslexic/opendyslexic-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* KLib Reader: OpenDyslexic, bundled (SIL OFL 1.1, public/fonts/opendyslexic). */
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('/fonts/opendyslexic/opendyslexic-latin-400-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* KLib Reader: OpenDyslexic, bundled (SIL OFL 1.1, public/fonts/opendyslexic). */
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('/fonts/opendyslexic/opendyslexic-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* KLib Reader: OpenDyslexic, bundled (SIL OFL 1.1, public/fonts/opendyslexic). */
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('/fonts/opendyslexic/opendyslexic-latin-700-italic.woff2') format('woff2');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 /* Hide the native number-input spinner arrows. WebKit on macOS draws
    them on top of rounded input borders, which looks broken; Firefox
    respects -moz-appearance: textfield. */

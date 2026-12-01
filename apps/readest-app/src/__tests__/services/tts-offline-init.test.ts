@@ -85,13 +85,14 @@ describe('EdgeTTSClient offline cache-only init', () => {
     expect(events).not.toContain('tts-need-auth');
   });
 
-  test('without a cache, an offline unauthenticated init fails and asks for auth', async () => {
+  // KLib has no accounts (klib.ts), so a failed init never asks for a sign-in.
+  test('without a cache, an offline unauthenticated init fails, no sign-in prompt', async () => {
     cacheEnabled = false;
     const { controller, events } = fakeController(false);
     const client = new EdgeTTSClient(controller, fakeAppService);
     await expect(client.init()).resolves.toBe(false);
     expect(client.initialized).toBe(false);
-    expect(events).toContain('tts-need-auth');
+    expect(events).not.toContain('tts-need-auth');
   });
 
   test('a successful probe still initializes normally with a cache present', async () => {

@@ -77,7 +77,9 @@ const nextConfig = {
   assetPrefix: '',
   reactStrictMode: true,
   serverExternalPackages: ['isows'],
-  allowedDevOrigins: ['192.168.2.120'],
+  // KLib: let phones and tablets on the home network open the dev server
+  // (pnpm dev-web -- -H 0.0.0.0, then http://<PC address>:3000).
+  allowedDevOrigins: ['192.168.2.120', '192.168.*.*', '10.*.*.*'],
   webpack: (config, { isServer }) => {
     config.resolve.alias = {
       ...config.resolve.alias,

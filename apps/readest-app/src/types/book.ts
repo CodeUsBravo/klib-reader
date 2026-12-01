@@ -186,6 +186,18 @@ export interface Book {
   // metadata), so a page-turn that wins whole-row LWW on updatedAt cannot
   // clobber a metadata edit (mirrors readingStatusUpdatedAt / coverUpdatedAt).
   metadataUpdatedAt?: number | null;
+
+  /* KLib Reader: the reader's own star rating and review of the book
+     (services/klib/bookReview.ts). It syncs with the library on its own
+     `updatedAt` clock, so reading on another device never overwrites it. */
+  klibReview?: KLibBookReview;
+}
+
+export interface KLibBookReview {
+  /** 1 to 5 stars; unset means not rated. */
+  rating?: number;
+  text?: string;
+  updatedAt: number;
 }
 
 export interface BookGroupType {
@@ -296,6 +308,9 @@ export interface BookLayout {
   disablePullDownToBookmark: boolean;
   fullscreenClickArea: boolean;
   swapClickArea: boolean;
+  /* KLib Reader: a tap in the page's top-right corner switches day/night
+     (app/reader/utils/klibCornerTap.ts). Unset means on. */
+  cornerTapThemeToggle?: boolean;
   disableDoubleClick: boolean;
   /* What opens the image viewer on an image (#7145). Set per book; unset means
      long press in fixed-layout books and tap in the others. */

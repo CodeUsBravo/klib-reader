@@ -501,6 +501,13 @@ const controlPanelItems = [
     section: 'Pagination',
   },
   {
+    // KLib Reader (app/reader/utils/klibCornerTap.ts).
+    id: 'settings.control.cornerTapThemeToggle',
+    labelKey: _('Click Top-Right Corner for Day/Night'),
+    keywords: ['corner', 'tap', 'click', 'day', 'night', 'dark', 'light', 'theme', 'mode'],
+    section: 'Pagination',
+  },
+  {
     id: 'settings.control.disableDoubleClick',
     labelKey: _('Disable Double Click'),
     keywords: ['disable', 'double', 'click', 'tap'],
@@ -597,6 +604,13 @@ const controlPanelItems = [
     id: 'settings.control.alwaysShowStatusBar',
     labelKey: _('Always Show Status Bar'),
     keywords: ['status', 'bar', 'system', 'clock', 'battery', 'fullscreen'],
+    section: 'Device',
+  },
+  {
+    // KLib Reader (app/reader/utils/klibExtraDim.ts).
+    id: 'settings.control.extraDim',
+    labelKey: _('Extra Dim (%)'),
+    keywords: ['dim', 'dark', 'brightness', 'night', 'darker', 'screen', 'minimum'],
     section: 'Device',
   },
   {

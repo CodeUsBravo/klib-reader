@@ -16,6 +16,23 @@ const isValidVoice = (voiceId: string): boolean => {
   return EdgeSpeechTTS.voices.some((v) => v.id === voiceId);
 };
 
+// KLib: Edge turns away some of this server's connections with HTTP 429 (too
+// many requests; about one in three in testing, sometimes several in a row),
+// so each request gets up to four tries, waiting 0.5 s, 1 s and 2 s between
+// them, before it reports an error.
+const EDGE_ATTEMPTS = 4;
+const createWithRetry = async (payload: EdgeTTSPayload) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await new EdgeSpeechTTS().createWithBoundaries(payload);
+    } catch (error) {
+      if (attempt >= EDGE_ATTEMPTS) throw error;
+      console.warn(`Edge TTS attempt ${attempt} failed, retrying:`, error);
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
+    }
+  }
+};
+
 export async function POST(request: NextRequest) {
   const { user, token } = await validateKLibRequest(request);
   if (!user || !token) {
@@ -73,8 +90,7 @@ export async function POST(request: NextRequest) {
       pitch: 1.0,
     };
 
-    const tts = new EdgeSpeechTTS();
-    const { response, boundaries } = await tts.createWithBoundaries(payload);
+    const { response, boundaries } = await createWithRetry(payload);
     const arrayBuffer = await response.arrayBuffer();
 
     const headers: Record<string, string> = {

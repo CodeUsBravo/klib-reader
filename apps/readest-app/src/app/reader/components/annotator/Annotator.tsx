@@ -154,6 +154,7 @@ import {
   parseReadEraBackup,
 } from '@/utils/readera';
 import { convertReadEraDocToBookNotes } from '@/services/annotation/providers/readera';
+import { importReadEraReview } from '../../utils/klibReadEraReview';
 
 const ZERO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -2615,9 +2616,20 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         return;
       }
 
+      // KLib Reader: the book's ReadEra rating and review come along too.
+      const reviewImported = await importReadEraReview(envConfig, book.hash, readEraDoc.review);
+
       // A ReadEra document may carry nothing but a reading position, which is
       // still worth importing.
       if (conversion.notes.length === 0 && !conversion.location) {
+        if (reviewImported) {
+          eventDispatcher.dispatch('toast', {
+            type: 'info',
+            message: _('Imported the review'),
+            timeout: 2000,
+          });
+          return;
+        }
         eventDispatcher.dispatch('toast', {
           type: 'info',
           message: _('No annotations found in the file.'),
@@ -2662,6 +2674,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (conversion.unmatched > 0) {
         parts.push(_('{{count}} not found in this book', { count: conversion.unmatched }));
       }
+      if (reviewImported) parts.push(_('Imported the review'));
       eventDispatcher.dispatch('toast', {
         type: conversion.unmatched > 0 ? 'warning' : 'info',
         message: parts.join(' · '),

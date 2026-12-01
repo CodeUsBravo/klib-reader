@@ -20,6 +20,7 @@ import { tauriGetWindowLogicalPosition } from '@/utils/window';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
+import { isInThemeCorner, toggleDayNight } from '../utils/klibCornerTap';
 import { hasReaderControlsOverlay, subscribeReaderOverlays } from '../utils/readerOverlay';
 import { useTouchInterceptor } from './useTouchInterceptor';
 
@@ -376,6 +377,16 @@ export const usePagination = (
               windowY: msg.data.windowY,
             });
             if (!consumed) {
+              // KLib Reader: the top-right corner switches day and night. Not
+              // while the toolbars show: then a tap anywhere just hides them.
+              if (
+                !hoveredBookKey &&
+                (viewSettings.cornerTapThemeToggle ?? true) &&
+                isInThemeCorner(msg.data.windowX, msg.data.windowY, viewRect)
+              ) {
+                toggleDayNight();
+                return;
+              }
               const centerStartX = zoneStartX + zoneWidth * 0.375;
               const centerEndX = zoneStartX + zoneWidth * 0.625;
               if (

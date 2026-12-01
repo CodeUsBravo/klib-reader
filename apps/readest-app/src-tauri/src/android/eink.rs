@@ -32,8 +32,12 @@ pub fn is_eink_device() -> bool {
 /// JNI entry for `MainActivity.isEinkDevice()`. The activity picks its launch
 /// theme before the window draws, long before the Tauri runtime starts, so
 /// an e-ink launch can go white instead of through the dark splash (#7346).
+///
+/// KLib Reader: the name must carry KLib's package (io.github.codeusbravo.
+/// klibreader). Under Readest's name the app crashed on every launch; see
+/// src/__tests__/klib/klib-android-jni.test.ts.
 #[no_mangle]
-pub extern "system" fn Java_com_bilingify_readest_MainActivity_isEinkDevice(
+pub extern "system" fn Java_io_github_codeusbravo_klibreader_MainActivity_isEinkDevice(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
 ) -> u8 {

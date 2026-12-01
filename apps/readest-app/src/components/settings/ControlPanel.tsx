@@ -28,6 +28,7 @@ import {
   SettingsSwitchRow,
 } from './primitives';
 import NumberInput from './NumberInput';
+import { EXTRA_DIM_MAX, clampExtraDim, setExtraDim } from '@/app/reader/utils/klibExtraDim';
 import PageTurnerSettings from './PageTurnerSettings';
 import AnnotationToolbarCustomizer from './AnnotationToolbarCustomizer';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
@@ -63,6 +64,9 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   );
   const [fullscreenClickArea, setFullscreenClickArea] = useState(viewSettings.fullscreenClickArea);
   const [swapClickArea, setSwapClickArea] = useState(viewSettings.swapClickArea);
+  const [cornerTapThemeToggle, setCornerTapThemeToggle] = useState(
+    viewSettings.cornerTapThemeToggle ?? true,
+  );
   const [isDisableDoubleClick, setIsDisableDoubleClick] = useState(viewSettings.disableDoubleClick);
   const [imageViewerGesture, setImageViewerGesture] = useState(
     resolveImageViewerGesture(viewSettings, !!bookData?.isFixedLayout),
@@ -197,6 +201,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       disableSwipe: setIsDisableSwipe,
       disablePullDownToBookmark: setDisablePullDownToBookmark,
       swapClickArea: setSwapClickArea,
+      cornerTapThemeToggle: setCornerTapThemeToggle,
       animated: setAnimated,
       pageTurnStyle: setPageTurnStyle,
       isEink: setIsEink,
@@ -340,6 +345,18 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     saveViewSettings(envConfig, bookKey, 'swapClickArea', swapClickArea, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [swapClickArea]);
+
+  useEffect(() => {
+    saveViewSettings(
+      envConfig,
+      bookKey,
+      'cornerTapThemeToggle',
+      cornerTapThemeToggle,
+      false,
+      false,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cornerTapThemeToggle]);
 
   useEffect(() => {
     saveViewSettings(envConfig, bookKey, 'animated', animated, false, false);
@@ -624,6 +641,16 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           data-setting-id='settings.control.swapClickSides'
         />
         <SettingsSwitchRow
+          label={
+            appService?.isMobileApp
+              ? _('Tap Top-Right Corner for Day/Night')
+              : _('Click Top-Right Corner for Day/Night')
+          }
+          checked={cornerTapThemeToggle}
+          onChange={() => setCornerTapThemeToggle(!cornerTapThemeToggle)}
+          data-setting-id='settings.control.cornerTapThemeToggle'
+        />
+        <SettingsSwitchRow
           label={appService?.isMobileApp ? _('Disable Double Tap') : _('Disable Double Click')}
           checked={isDisableDoubleClick}
           onChange={() => setIsDisableDoubleClick(!isDisableDoubleClick)}
@@ -841,6 +868,16 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
             data-setting-id='settings.control.swipeBrightnessGesture'
           />
         )}
+        {/* KLib Reader: darker than the lowest brightness (reader/utils/klibExtraDim.ts). */}
+        <NumberInput
+          label={_('Extra Dim (%)')}
+          value={clampExtraDim(settings.klibExtraDim)}
+          onChange={(value) => setExtraDim(envConfig, value)}
+          min={0}
+          max={EXTRA_DIM_MAX}
+          step={5}
+          data-setting-id='settings.control.extraDim'
+        />
         <SettingsSwitchRow
           label={_('Keep Screen Awake')}
           checked={screenWakeLock}

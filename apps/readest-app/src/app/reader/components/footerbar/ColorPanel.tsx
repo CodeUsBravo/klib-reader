@@ -13,6 +13,7 @@ import { customThemeToTheme, themes } from '@/styles/themes';
 import { debounce } from '@/utils/debounce';
 import { nextThemeMode } from '@/utils/ambientLight';
 import Slider from '@/components/Slider';
+import { EXTRA_DIM_MAX, clampExtraDim, setExtraDim } from '../../utils/klibExtraDim';
 
 const SCREEN_BRIGHTNESS_LIMITS = {
   MIN: 0,
@@ -139,6 +140,18 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
           }}
         />
       )}
+
+      {/* KLib Reader: darker than the lowest brightness (utils/klibExtraDim.ts). */}
+      <Slider
+        label={_('Extra Dim')}
+        initialValue={clampExtraDim(settings.klibExtraDim)}
+        bubbleLabel={`${clampExtraDim(settings.klibExtraDim)}%`}
+        minIcon={<PiMoon size={16} />}
+        maxIcon={<PiMoon size={24} />}
+        onChange={(value) => setExtraDim(envConfig, value)}
+        min={0}
+        max={EXTRA_DIM_MAX}
+      />
 
       <div className='w-full'>
         <div className='flex items-center justify-between p-2'>

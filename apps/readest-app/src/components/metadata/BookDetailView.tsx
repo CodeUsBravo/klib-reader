@@ -37,6 +37,7 @@ import { saveSysSettings } from '@/helpers/settings';
 import BookCover from '@/components/BookCover';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
 import BookStatsSection from '@/components/stats/BookStatsSection';
+import BookReview from '@/components/klib/BookReview';
 import Dropdown from '../Dropdown';
 import MenuItem from '../MenuItem';
 
@@ -280,6 +281,9 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* KLib Reader: the reader's own stars and review. */}
+      <BookReview book={book} />
 
       <div className='text-base-content my-4'>
         <div className='metadata-others'>

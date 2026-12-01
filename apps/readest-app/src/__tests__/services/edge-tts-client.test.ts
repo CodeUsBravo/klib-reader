@@ -196,12 +196,15 @@ describe('EdgeTTSClient', () => {
 
       const result = await c.init();
       expect(result).toBe(false);
-      // Only the wss probe ran: the /api/tts/edge proxy must not be requested
-      // from the Tauri app (its native wss transport is the only Edge path).
-      expect(callCount).toBe(1);
+      // Only wss probes ran (KLib: three, as Edge refuses some connections with
+      // HTTP 429): the /api/tts/edge proxy must not be requested from the
+      // Tauri app (its native wss transport is the only Edge path).
+      expect(callCount).toBe(3);
     });
 
-    test('wss failure dispatches tts-need-auth when not authenticated', async () => {
+    // KLib has no accounts (klib.ts): a reader who is not signed in still gets
+    // the https fallback, and is never asked to sign in.
+    test('falls back to https without an account and never asks to sign in', async () => {
       const dispatchEvent = vi.fn();
       const mockController = {
         isAuthenticated: false,
@@ -209,11 +212,17 @@ describe('EdgeTTSClient', () => {
       } as unknown as TTSController;
       const c = new EdgeTTSClient(mockController);
 
-      createBehavior = () => Promise.reject(new Error('wss failed'));
+      let callCount = 0;
+      createBehavior = () => {
+        callCount++;
+        return Promise.reject(new Error('wss failed'));
+      };
 
       const result = await c.init();
       expect(result).toBe(false);
-      expect(dispatchEvent).toHaveBeenCalledWith(
+      // Two calls: the wss probe, then the https fallback.
+      expect(callCount).toBe(2);
+      expect(dispatchEvent).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: 'tts-need-auth' }),
       );
     });

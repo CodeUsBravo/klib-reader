@@ -15,7 +15,11 @@ const isKLibOrigin = (request: NextRequest): boolean => {
   if (!source) return false;
   try {
     const url = new URL(source);
-    if (url.host === request.nextUrl.host) return true;
+    // Compare with the address the browser used (the Host header) too:
+    // request.nextUrl.host is the address the server listens on, which is
+    // 0.0.0.0:3000 when the dev server is opened to the home network
+    // (pnpm dev-web -- -H 0.0.0.0).
+    if (url.host === request.nextUrl.host || url.host === request.headers.get('host')) return true;
     if (KLIB_WEB_URL && url.origin === new URL(KLIB_WEB_URL).origin) return true;
     // KLib's own desktop and phone apps.
     return url.protocol === 'tauri:' || url.host === 'tauri.localhost';
