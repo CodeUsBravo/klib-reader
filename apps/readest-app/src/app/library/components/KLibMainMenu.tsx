@@ -1,0 +1,329 @@
+'use client';
+
+/**
+ * KLib Reader main menu (UI design A), following ReadEra's main menu:
+ *
+ *   Books & Documents
+ *   Favorites · To read · Have read          (reading lists; Favorites and To read hold
+ *                                            only books the reader adds, see klibLists.ts)
+ *   Collections · Authors · Series
+ *   Downloads · Folders                      (device files)
+ *   Quotes · Dictionary
+ *   Settings
+ *
+ * - Wide screens (lg and up): a sidebar that is always visible beside the books.
+ * - Phones and narrow windows: a drawer that slides in from the left, opened by
+ *   the ☰ button in the library's top bar.
+ *
+ * Sections reuse views Readest already has (reading-status groups, the
+ * library's group-by modes, the vocabulary list). Sections whose feature is not
+ * built yet show as "Soon" so the menu keeps ReadEra's structure.
+ */
+import clsx from 'clsx';
+import Image from 'next/image';
+import { useEffect, useMemo } from 'react';
+import { create } from 'zustand';
+import { useRouter, useSearchParams } from 'next/navigation';
+import type { IconType } from 'react-icons';
+import {
+  PiBooks,
+  PiBookmarkSimple,
+  PiCheckCircle,
+  PiDownloadSimple,
+  PiFolderSimple,
+  PiGear,
+  PiList,
+  PiListNumbers,
+  PiQuotes,
+  PiStack,
+  PiStar,
+  PiTranslate,
+  PiUser,
+  PiX,
+} from 'react-icons/pi';
+
+import type { Book } from '@/types/book';
+import { useTranslation } from '@/hooks/useTranslation';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
+import { md5Fingerprint } from '@/utils/md5';
+import { navigateToLibrary } from '@/utils/nav';
+import { isInKLibList, klibListGroupId, klibListParams } from '../utils/klibLists';
+
+interface KLibMenuState {
+  isOpen: boolean;
+  setOpen: (open: boolean) => void;
+}
+
+const useKLibMenuStore = create<KLibMenuState>((set) => ({
+  isOpen: false,
+  setOpen: (isOpen) => set({ isOpen }),
+}));
+
+type StatusValue = 'finished';
+
+/** Same rule as the library's "Reading status" field (services/bookshelves/fields.ts). */
+const statusOf = (book: Book): string =>
+  book.readingStatus || (book.progress ? 'reading' : 'unread');
+
+const statusParams = (status: StatusValue) =>
+  `groupBy=status&group=${md5Fingerprint(`status:${status}`)}&shelf=default`;
+
+interface MenuEntry {
+  id: string;
+  label: string;
+  Icon: IconType;
+  params?: string;
+  count?: number;
+  onSelect?: () => void;
+  /** Not built yet: shown greyed out with a "Soon" label. */
+  soon?: boolean;
+}
+
+const useMenuGroups = (): MenuEntry[][] => {
+  const _ = useTranslation();
+  const { library } = useLibraryStore();
+  const { setSettingsDialogOpen } = useSettingsStore();
+
+  return useMemo(() => {
+    const books = library.filter((book) => !book.deletedAt);
+    const countStatus = (status: StatusValue) =>
+      books.filter((book) => statusOf(book) === status).length;
+    return [
+      [
+        {
+          id: 'all',
+          label: _('Books & Documents'),
+          Icon: PiBooks,
+          params: '',
+          count: books.length,
+        },
+      ],
+      [
+        {
+          id: 'favorites',
+          label: _('Favorites'),
+          Icon: PiStar,
+          params: klibListParams('favorites'),
+          count: books.filter((book) => isInKLibList(book, 'favorites')).length,
+        },
+        {
+          id: 'toRead',
+          label: _('To read'),
+          Icon: PiBookmarkSimple,
+          params: klibListParams('toRead'),
+          count: books.filter((book) => isInKLibList(book, 'toRead')).length,
+        },
+        {
+          id: 'finished',
+          label: _('Have read'),
+          Icon: PiCheckCircle,
+          params: statusParams('finished'),
+          count: countStatus('finished'),
+        },
+      ],
+      [
+        { id: 'group', label: _('Collections'), Icon: PiStack, params: 'groupBy=group' },
+        { id: 'author', label: _('Authors'), Icon: PiUser, params: 'groupBy=author' },
+        { id: 'series', label: _('Series'), Icon: PiListNumbers, params: 'groupBy=series' },
+      ],
+      [
+        { id: 'downloads', label: _('Downloads'), Icon: PiDownloadSimple, soon: true },
+        { id: 'folders', label: _('Folders'), Icon: PiFolderSimple, soon: true },
+      ],
+      [
+        { id: 'quotes', label: _('Quotes'), Icon: PiQuotes, soon: true },
+        {
+          id: 'dictionary',
+          label: _('Dictionary'),
+          Icon: PiTranslate,
+          onSelect: () => setVocabularyDialogVisible(true),
+        },
+      ],
+      [
+        {
+          id: 'settings',
+          label: _('Settings'),
+          Icon: PiGear,
+          onSelect: () => setSettingsDialogOpen(true),
+        },
+      ],
+    ];
+  }, [_, library, setSettingsDialogOpen]);
+};
+
+/** Which entry the current address shows, so it can be highlighted. */
+const useActiveId = (): string => {
+  const searchParams = useSearchParams();
+  const groupBy = searchParams?.get('groupBy') || '';
+  const group = searchParams?.get('group') || '';
+  if (groupBy === 'status') {
+    return group === md5Fingerprint('status:finished') ? 'finished' : '';
+  }
+  if (groupBy === 'tag') {
+    if (group === klibListGroupId('toRead')) return 'toRead';
+    if (group === klibListGroupId('favorites')) return 'favorites';
+    return '';
+  }
+  if (['group', 'author', 'series'].includes(groupBy)) return group ? '' : groupBy;
+  return group ? '' : 'all';
+};
+
+const MenuSections: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
+  const _ = useTranslation();
+  const router = useRouter();
+  const groups = useMenuGroups();
+  const activeId = useActiveId();
+
+  const select = (entry: MenuEntry) => {
+    if (entry.onSelect) entry.onSelect();
+    else navigateToLibrary(router, entry.params);
+    onNavigate?.();
+  };
+
+  return (
+    <div className='flex flex-col py-2'>
+      {groups.map((entries, index) => (
+        <ul
+          key={index}
+          className={clsx('flex flex-col gap-0.5 py-1.5', index > 0 && 'border-base-300 border-t')}
+        >
+          {entries.map((entry) => {
+            const active = entry.id === activeId;
+            // An empty reading list has no group to open, so it waits for books.
+            const empty =
+              !!entry.params && /^groupBy=(status|tag)&/.test(entry.params) && entry.count === 0;
+            const disabled = empty || !!entry.soon;
+            return (
+              <li key={entry.id} className='px-2'>
+                <button
+                  type='button'
+                  aria-current={active ? 'page' : undefined}
+                  disabled={disabled}
+                  onClick={() => select(entry)}
+                  className={clsx(
+                    'flex h-11 w-full items-center gap-4 rounded-full px-3 text-start text-sm',
+                    'focus-visible:ring-base-content/20 focus-visible:outline-hidden focus-visible:ring-2',
+                    'eink-bordered',
+                    active
+                      ? 'bg-primary/10 text-primary font-semibold eink:bg-base-content eink:text-base-100'
+                      : disabled
+                        ? 'text-base-content/50 cursor-default'
+                        : 'hover:bg-base-200',
+                  )}
+                >
+                  <entry.Icon aria-hidden='true' className='h-5 w-5 shrink-0' />
+                  <span className='flex-1 truncate'>{entry.label}</span>
+                  {entry.soon ? (
+                    <span className='border-base-content/20 rounded-full border px-2 text-[10px] uppercase tracking-wide'>
+                      {_('Soon')}
+                    </span>
+                  ) : (
+                    entry.count !== undefined && (
+                      <span className='text-neutral-content text-xs tabular-nums'>
+                        {entry.count}
+                      </span>
+                    )
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+    </div>
+  );
+};
+
+const MenuHeader: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
+  const _ = useTranslation();
+  const { library } = useLibraryStore();
+  const count = library.filter((book) => !book.deletedAt).length;
+  return (
+    <div className='flex items-center gap-3 px-5 py-5'>
+      <Image src='/icon.png' alt='' width={40} height={40} className='h-10 w-10' />
+      <div className='flex min-w-0 flex-1 flex-col'>
+        <span className='text-base font-bold'>KLib Reader</span>
+        <span className='text-xs opacity-80'>{_('{{count}} books', { count })}</span>
+      </div>
+      {onClose && (
+        <button
+          type='button'
+          aria-label={_('Close')}
+          onClick={onClose}
+          className='flex h-11 w-11 items-center justify-center rounded-full'
+        >
+          <PiX aria-hidden='true' className='h-5 w-5' />
+        </button>
+      )}
+    </div>
+  );
+};
+
+/** ☰ button for the top bar; hidden where the sidebar is always shown. */
+export const KLibMenuButton: React.FC = () => {
+  const _ = useTranslation();
+  const setOpen = useKLibMenuStore((state) => state.setOpen);
+  return (
+    <button
+      type='button'
+      aria-label={_('Open main menu')}
+      title={_('Open main menu')}
+      onClick={() => setOpen(true)}
+      className='exclude-title-bar-mousedown touch-target ms-2 me-0 flex h-9 w-9 shrink-0 items-center justify-center rounded-full lg:hidden'
+    >
+      <PiList aria-hidden='true' className='h-6 w-6' />
+    </button>
+  );
+};
+
+/** Always-visible sidebar on wide screens. */
+export const KLibSidebar: React.FC = () => {
+  const _ = useTranslation();
+  return (
+    <nav
+      aria-label={_('Main menu')}
+      className='bg-base-100 border-base-300 hidden w-60 shrink-0 flex-col overflow-y-auto border-e lg:flex'
+    >
+      <MenuSections />
+    </nav>
+  );
+};
+
+/** Slide-in drawer on phones and narrow windows. */
+export const KLibMenuDrawer: React.FC = () => {
+  const _ = useTranslation();
+  const { isOpen, setOpen } = useKLibMenuStore();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, setOpen]);
+
+  if (!isOpen) return null;
+  return (
+    <div className='fixed inset-0 z-50 lg:hidden'>
+      <button
+        type='button'
+        aria-label={_('Close main menu')}
+        className='absolute inset-0 bg-black/50 eink:bg-transparent'
+        onClick={() => setOpen(false)}
+      />
+      <nav
+        aria-label={_('Main menu')}
+        className='bg-base-100 eink:border-e eink:border-base-content absolute inset-y-0 start-0 flex w-[304px] max-w-[85vw] flex-col overflow-y-auto shadow-xl'
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div style={{ paddingTop: 'env(safe-area-inset-top)' }} className='klib-menu-header-wrap'>
+          <MenuHeader onClose={() => setOpen(false)} />
+        </div>
+        <MenuSections onNavigate={() => setOpen(false)} />
+      </nav>
+    </div>
+  );
+};

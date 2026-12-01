@@ -62,6 +62,7 @@ import {
 } from './coverThumbnailService';
 import { DatabaseOpts, DatabaseService } from '@/types/database';
 import { SchemaType } from '@/services/database/migrate';
+import { KLIB_UPDATER_ENABLED } from '@/klib';
 import {
   DATA_SUBDIR,
   LOCAL_BOOKS_SUBDIR,
@@ -603,6 +604,7 @@ export class NativeAppService extends BaseAppService {
   override hasSafeAreaInset = OS_TYPE === 'ios' || OS_TYPE === 'android';
   override hasHaptics = OS_TYPE === 'ios' || OS_TYPE === 'android';
   override hasUpdater =
+    KLIB_UPDATER_ENABLED &&
     OS_TYPE !== 'ios' &&
     !process.env['NEXT_PUBLIC_DISABLE_UPDATER'] &&
     !window.__READEST_UPDATER_DISABLED;
@@ -1004,7 +1006,7 @@ export class NativeAppService extends BaseAppService {
         srcPath,
         fileName: galleryName,
         mimeType,
-        albumName: 'Readest',
+        albumName: 'KLib Reader',
       });
       if (!res.success) {
         // The plugin returns the MediaStore exception here. Dropping it left an

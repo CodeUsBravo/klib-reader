@@ -21,12 +21,13 @@ export interface ReadEraConversionResult {
 }
 
 /**
- * ReadEra stores the highlight marker as an index into its own palette. The
- * palette order is not part of the backup, so this is a best-effort bijection
- * onto Readest's five colors: what matters is that two highlights the user
- * marked differently stay different after the import.
+ * ReadEra stores the highlight marker as an index into its own palette:
+ * 0 grey, 1 red, 2 yellow, 3 green, 4 blue (checked against ReadEra Premium
+ * 26.11 on Android). Readest has no built-in grey, so marker 0 uses a hex
+ * grey in the same -400 shade as Readest's built-in colors.
  */
-const READERA_COLORS: HighlightColor[] = ['yellow', 'green', 'blue', 'red', 'violet'];
+export const READERA_GREY = '#9ca3af'; // gray-400
+const READERA_COLORS: HighlightColor[] = [READERA_GREY, 'red', 'yellow', 'green', 'blue'];
 
 export const mapReadEraColor = (mark: number | undefined): HighlightColor =>
   (mark !== undefined && READERA_COLORS[mark]) || 'yellow';
@@ -107,9 +108,13 @@ const collectTextNodes = (doc: Document): Text[] => {
 /**
  * Flatten a document into one lowercased string with runs of whitespace
  * collapsed to a single space, keeping the source position of every character
- * so a match can be turned back into a Range.
+ * so a match can be turned back into a Range. With `dropSpaces`, whitespace is
+ * left out entirely.
  */
-const buildHaystack = (nodes: Text[]): { text: string; positions: TextPosition[] } => {
+const buildHaystack = (
+  nodes: Text[],
+  dropSpaces = false,
+): { text: string; positions: TextPosition[] } => {
   let text = '';
   const positions: TextPosition[] = [];
   let afterSpace = true;
@@ -118,7 +123,7 @@ const buildHaystack = (nodes: Text[]): { text: string; positions: TextPosition[]
     for (let offset = 0; offset < data.length; offset++) {
       const char = data[offset]!;
       if (/\s/.test(char)) {
-        if (afterSpace) continue;
+        if (afterSpace || dropSpaces) continue;
         text += ' ';
         afterSpace = true;
       } else {
@@ -148,7 +153,23 @@ export const findReadEraTextRange = (
 ): Range | null => {
   const needle = normalizeNeedle(text);
   if (!needle) return null;
-  const { text: haystack, positions } = buildHaystack(collectTextNodes(doc));
+  const nodes = collectTextNodes(doc);
+  // ReadEra drops the space at some inline-element boundaries ("class:mana" for
+  // `class:</span> <span>mana`), so when the spaced search fails, retry with
+  // whitespace ignored on both sides.
+  return (
+    matchInHaystack(doc, buildHaystack(nodes), needle, requireUnique) ??
+    matchInHaystack(doc, buildHaystack(nodes, true), needle.replace(/ /g, ''), requireUnique)
+  );
+};
+
+const matchInHaystack = (
+  doc: Document,
+  { text: haystack, positions }: { text: string; positions: TextPosition[] },
+  needle: string,
+  requireUnique: boolean,
+): Range | null => {
+  if (!needle) return null;
   const start = haystack.indexOf(needle);
   if (start < 0) return null;
   // A phrase that occurs more than once says nothing about which occurrence was

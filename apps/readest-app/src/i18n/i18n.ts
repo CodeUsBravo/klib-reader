@@ -8,6 +8,19 @@ const SUPPORTED_LNGS = ['en', ...translatableLngs];
 
 const isBrowser = typeof window !== 'undefined';
 
+// KLib Reader: UI strings (and all their translations) still say "Readest" upstream.
+// Rewriting them here keeps the change in one place, so upstream updates merge cleanly.
+const brandPostProcessor = {
+  type: 'postProcessor' as const,
+  name: 'klibBrand',
+  process: (value: string) => {
+    if (typeof value !== 'string') return value;
+    // ReadEra's name for the word list (design A); English UI only.
+    if (value === 'Vocabulary') return 'Dictionary';
+    return value.replace(/\bReadest\b/g, 'KLib Reader');
+  },
+};
+
 const initI18n = async () => {
   if (isBrowser) {
     const HttpApi = (await import('i18next-http-backend')).default;
@@ -15,6 +28,7 @@ const initI18n = async () => {
   }
 
   i18n
+    .use(brandPostProcessor)
     .use(LanguageDetector)
     .use(initReactI18next)
     .init({
@@ -40,6 +54,7 @@ const initI18n = async () => {
         order: ['querystring', 'localStorage', 'navigator'],
         caches: ['localStorage'],
       },
+      postProcess: ['klibBrand'],
       keySeparator: false,
       nsSeparator: false,
       interpolation: {

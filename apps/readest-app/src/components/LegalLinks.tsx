@@ -1,10 +1,14 @@
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import Link from './Link';
+import { KLIB_HIDE_READEST_LEGAL } from '@/klib';
 
 const LegalLinks = () => {
   const _ = useTranslation();
   const { appService } = useEnv();
+
+  // KLib Reader has no account or data collection, so Readest's terms and privacy pages don't apply.
+  if (KLIB_HIDE_READEST_LEGAL) return null;
 
   const termsUrl =
     appService?.isIOSApp || appService?.isMacOSApp

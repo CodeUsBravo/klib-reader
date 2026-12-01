@@ -83,6 +83,7 @@ import ModalPortal from '@/components/ModalPortal';
 import BookshelfItem from './BookshelfItem';
 import { BookshelfDragDrop, BookshelfDragItem, type BookshelfDrop } from './BookshelfDragDrop';
 import SelectModeActions from './SelectModeActions';
+import { isInKLibList, withKLibList, type KLibList } from '../utils/klibLists';
 import ShareBookDialog from './ShareBookDialog';
 import { createCollectionPack, READEST_PACK_MIME } from '@/services/pack/packService';
 import { useAuth } from '@/context/AuthContext';
@@ -815,6 +816,31 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     setShowSelectModeActions(true);
   };
 
+  // KLib Reader: add the selection to a reading list, or take it out when every
+  // selected book is already on it (ReadEra's To read / Favorites).
+  const toggleSelectedInKLibList = async (list: KLibList) => {
+    const ids = expandBookshelfSelection(getSelectedBooks(), sortedBookshelfItems);
+    const books = ids
+      .map((id) => filteredBooks.find((book) => book.hash === id))
+      .filter((book): book is Book => !!book);
+    if (books.length === 0) return;
+    const add = !books.every((book) => isInKLibList(book, list));
+    await updateBooks(
+      envConfig,
+      books.map((book) => withKLibList(book, list, add)),
+    );
+    const listName = list === 'toRead' ? _('To read') : _('Favorites');
+    eventDispatcher.dispatch('toast', {
+      type: 'info',
+      message: add
+        ? _('Added to {{list}}', { list: listName })
+        : _('Removed from {{list}}', { list: listName }),
+      timeout: 2000,
+    });
+    setShowSelectModeActions(false);
+    handleSetSelectMode(false);
+  };
+
   const handleUpdateReadingStatus = useCallback(
     async (book: Book, status: ReadingStatus | undefined) => {
       const updatedBook = withReadingStatus(book, status);
@@ -1359,6 +1385,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           onDownload={downloadSelectedBooks}
           onSend={sendSelectedBook}
           onPack={handlePackSelectedBooks}
+          onToRead={() => toggleSelectedInKLibList('toRead')}
+          onFavorite={() => toggleSelectedInKLibList('favorites')}
           onDelete={deleteSelectedBooks}
           onCancel={() => handleSetSelectMode(false)}
         />

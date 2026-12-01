@@ -38,7 +38,7 @@ const findNote = async (appService: AppService, folder: string, bookHash: string
   for (const { path } of files) {
     if (!path.endsWith('.md')) continue;
     const text = (await appService.readFile(`${folder}/${path}`, 'None', 'text')) as string;
-    if (new RegExp(`^readest_book_id:\\s*${bookHash}\\s*$`, 'm').test(text)) return path;
+    if (new RegExp(`^(?:klib|readest)_book_id:\\s*${bookHash}\\s*$`, 'm').test(text)) return path;
   }
   return '';
 };

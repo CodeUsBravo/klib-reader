@@ -85,7 +85,7 @@ export class ReadwiseClient {
       title: book.title,
       author: book.author,
       ...(isPublicImageUrl(coverUrl) ? { image_url: coverUrl } : {}),
-      source_type: 'readest',
+      source_type: 'klib_reader',
       category: 'books',
       note: note.note || undefined,
       location: note.page,

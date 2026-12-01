@@ -1865,3 +1865,32 @@
 [data-native-turn-frozen] foliate-view {
   visibility: hidden;
 }
+
+/* KLib Reader: navy app bar on the library (UI design A). Menus that open from the
+   bar (inside <details>) and the search history keep the normal theme colours.
+   E-ink mode keeps its plain black-and-white header. */
+html:not([data-eink='true']) .klib-appbar {
+  background-color: #1e2a44;
+  color: #ffffff;
+}
+html:not([data-eink='true']) .klib-appbar .search-input {
+  background-color: rgb(255 255 255 / 0.12);
+  color: #ffffff;
+}
+html:not([data-eink='true']) .klib-appbar .search-input::placeholder {
+  color: rgb(255 255 255 / 0.7);
+}
+html:not([data-eink='true'])
+  .klib-appbar
+  :is(button, span, svg):not(details *, .settings-content *) {
+  color: #ffffff;
+}
+html:not([data-eink='true']) .klib-appbar .bg-base-content\/50:not(details *) {
+  background-color: rgb(255 255 255 / 0.5);
+}
+
+/* KLib Reader: navy header at the top of the main-menu drawer. */
+html:not([data-eink='true']) .klib-menu-header-wrap {
+  background-color: #1e2a44;
+  color: #ffffff;
+}

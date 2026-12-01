@@ -117,6 +117,8 @@
                 <data android:pathSuffix=".txt" />
                 <data android:pathPattern=".*\\.md" />
                 <data android:pathSuffix=".md" />
+                <data android:pathPattern=".*\\.kbooks" />
+                <data android:pathSuffix=".kbooks" />
                 <data android:pathPattern=".*\\.rbooks" />
                 <data android:pathSuffix=".rbooks" />
             </intent-filter>
@@ -308,7 +310,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/x-klib-books" />
                 <data android:mimeType="application/x-readest-books" />
+                <data android:pathPattern=".*\\.kbooks" />
                 <data android:pathPattern=".*\\.rbooks" />
             </intent-filter>
             

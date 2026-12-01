@@ -46,6 +46,7 @@ import { upgradeToKeychainIfAvailable } from '@/libs/crypto/passphrase';
 import { cryptoSession } from '@/libs/crypto/session';
 import { useAppLockStore } from '@/store/appLockStore';
 import { initSettingsSync } from '@/services/sync/replicaSettingsSync';
+import { KLIB_TELEMETRY_ENABLED } from '@/klib';
 
 // One-time, on first launch after this feature ships, decide how to handle
 // PostHog telemetry for the current install:
@@ -279,7 +280,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                 </div>
                 <AppLockDialog />
                 <TelemetryConsentDialog
-                  open={showTelemetryConsent}
+                  open={KLIB_TELEMETRY_ENABLED && showTelemetryConsent}
                   onClose={() => setShowTelemetryConsent(false)}
                 />
                 {showAppLockScreen && <AppLockScreen />}

@@ -5,6 +5,7 @@ import { Book } from '@/types/book';
 import { getUserLang } from '@/utils/misc';
 import { isWebAppPlatform } from '@/services/environment';
 import { demoLibraries as libraries } from '@/services/demoBooks';
+import { KLIB_DEMO_BOOKS_ENABLED } from '@/klib';
 
 interface DemoBooks {
   library: string[];
@@ -34,7 +35,7 @@ export const useDemoBooks = () => {
     };
 
     const demoBooksFetchedFlag = localStorage.getItem('demoBooksFetched');
-    if (isWebAppPlatform() && !demoBooksFetchedFlag) {
+    if (KLIB_DEMO_BOOKS_ENABLED && isWebAppPlatform() && !demoBooksFetchedFlag) {
       fetchDemoBooks();
       localStorage.setItem('demoBooksFetched', 'true');
     }

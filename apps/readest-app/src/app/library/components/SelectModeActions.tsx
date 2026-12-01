@@ -10,6 +10,8 @@ import {
   MdWifiTethering,
   MdLabelOutline,
   MdOutlineArchive,
+  MdBookmarkBorder,
+  MdStarBorder,
 } from 'react-icons/md';
 import { IoShareSocialOutline } from 'react-icons/io5';
 import { LuFolderPlus } from 'react-icons/lu';
@@ -47,6 +49,9 @@ interface SelectModeActionsProps {
   sendNearbyEnabled?: boolean;
   onSendNearby?: () => void;
   onPack?: () => void;
+  // KLib Reader: ReadEra-style reading lists.
+  onToRead?: () => void;
+  onFavorite?: () => void;
   onDelete: () => void;
   onCancel: () => void;
   // Reports the popup's rendered height (including its safe-area padding) so the
@@ -70,6 +75,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
   sendNearbyEnabled = false,
   onSendNearby,
   onPack,
+  onToRead,
+  onFavorite,
   onDelete,
   onCancel,
   onHeightChange,
@@ -157,6 +164,32 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <MdCheckCircleOutline />
           <div>{_('Status')}</div>
         </button>
+        {onToRead && (
+          <button
+            onClick={onToRead}
+            disabled={!hasSelection}
+            className={clsx(
+              'flex flex-col items-center justify-center gap-1',
+              !hasSelection && 'btn-disabled opacity-50',
+            )}
+          >
+            <MdBookmarkBorder />
+            <div>{_('To read')}</div>
+          </button>
+        )}
+        {onFavorite && (
+          <button
+            onClick={onFavorite}
+            disabled={!hasSelection}
+            className={clsx(
+              'flex flex-col items-center justify-center gap-1',
+              !hasSelection && 'btn-disabled opacity-50',
+            )}
+          >
+            <MdStarBorder />
+            <div>{_('Favorite')}</div>
+          </button>
+        )}
         <button
           onClick={onDetails}
           className={clsx(

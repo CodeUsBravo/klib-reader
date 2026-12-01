@@ -18,12 +18,13 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAudiobook } from '@/utils/audiobook';
-import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
+import { formatAuthors, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
-import { getBookTags } from '../utils/libraryUtils';
+import { getBookTags, getProgressPercentage } from '../utils/libraryUtils';
 import ReadingProgress from './ReadingProgress';
 import BookCover from '@/components/BookCover';
 
@@ -93,6 +94,13 @@ const BookItem: React.FC<BookItemProps> = ({
     : undefined;
 
   const seriesText = formatSeries(book.metadata?.series, book.metadata?.seriesIndex);
+  // KLib Reader (design A): list rows show file details and a progress bar.
+  const folderName = (() => {
+    const parts = (book.filePath || '').split(/[\\/]/).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 2] : '';
+  })();
+  const fileDetails = [book.format, folderName].filter(Boolean).join(' · ');
+  const progressPercent = mode === 'list' ? getProgressPercentage(book) : null;
   // Synced rows may carry untrimmed or duplicate tags; show each tag once.
   const tags = getBookTags(book);
 
@@ -227,10 +235,20 @@ const BookItem: React.FC<BookItemProps> = ({
           {mode === 'list' && seriesText && (
             <p className='text-neutral-content line-clamp-1 text-sm'>{seriesText}</p>
           )}
-          {mode === 'list' && (
-            <h4 className='text-neutral-content line-clamp-1 text-sm'>
-              {formatDescription(book.metadata?.description)}
-            </h4>
+          {mode === 'list' && fileDetails && (
+            <p className='text-neutral-content line-clamp-1 text-xs'>{fileDetails}</p>
+          )}
+          {mode === 'list' && progressPercent !== null && !Number.isNaN(progressPercent) && (
+            <div
+              role='progressbar'
+              aria-label={_('Reading progress')}
+              aria-valuenow={progressPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className='eink-bordered bg-base-300 mt-1 h-1 w-full max-w-md overflow-hidden rounded-full'
+            >
+              <div className='bg-primary h-full' style={{ width: `${progressPercent}%` }} />
+            </div>
           )}
           <div
             className={clsx(
@@ -333,7 +351,10 @@ const BookItem: React.FC<BookItemProps> = ({
                   // would render forever and Upload would always fail.
                   !isFeedBook(book) &&
                   !isAudiobook(book) &&
-                  (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
+                  // KLib Reader: no Readest Cloud, so no upload badge; downloads from
+                  // the user's own sync (Google Drive, WebDAV…) still show.
+                  ((KLIB_ACCOUNTS_ENABLED && !book.uploadedAt) ||
+                    (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
                       className='show-cloud-button -m-2 p-2'

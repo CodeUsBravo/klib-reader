@@ -5,6 +5,7 @@ import { ReactNode } from 'react';
 import { PostHogProvider } from 'posthog-js/react';
 import { applyPostHogConsent, getTelemetryDecision } from '@/utils/telemetry';
 import { getAppVersion } from '@/utils/version';
+import { KLIB_TELEMETRY_ENABLED } from '@/klib';
 
 const posthogUrl =
   process.env['NEXT_PUBLIC_POSTHOG_HOST'] ||
@@ -23,6 +24,7 @@ let initialized = false;
  */
 export const initPostHog = () => {
   if (
+    !KLIB_TELEMETRY_ENABLED ||
     initialized ||
     typeof window === 'undefined' ||
     process.env['NODE_ENV'] !== 'production' ||

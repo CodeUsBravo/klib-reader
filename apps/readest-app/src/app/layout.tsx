@@ -6,40 +6,42 @@ import { EnvProvider } from '@/context/EnvContext';
 import Providers from '@/components/Providers';
 
 import '../styles/globals.css';
+import { KLIB_SOURCE_OR_UPSTREAM } from '@/klib';
 
 const url = 'https://web.readest.com/';
 // What search results show for web.readest.com, so it names what people search
 // for. The installed apps set their own window titles, and the reader replaces
 // this with the book's title.
-const title = 'Readest Web — Free Online EPUB Reader';
+const title = 'KLib Reader — EPUB and eBook Reader';
 const description =
-  'Read EPUB, PDF and other ebooks in your browser with Readest: free, no install, ' +
-  'with highlights, notes and read aloud. Syncs with the Readest apps.';
+  'Read EPUB, PDF, comics and other ebooks with KLib Reader: free and open source, ' +
+  'with highlights, notes and read aloud. Based on Readest.';
 const previewImage = 'https://cdn.readest.com/images/open_graph_preview_read_now.png';
 
+// KLib Reader: the ?v= suffix makes browsers that cached Readest's icons fetch ours.
 export const metadata: Metadata = {
   metadataBase: new URL(url),
   title: {
     default: title,
-    template: '%s | Readest',
+    template: '%s | KLib Reader',
   },
   description,
   generator: 'Next.js',
-  manifest: '/manifest.json',
-  keywords: ['epub', 'pdf', 'ebook', 'reader', 'readest', 'pwa'],
+  manifest: '/manifest.json?v=klib1',
+  keywords: ['epub', 'pdf', 'ebook', 'reader', 'klib', 'pwa'],
   authors: [
     {
-      name: 'readest',
-      url: 'https://github.com/readest/readest',
+      name: 'KLib Reader',
+      url: KLIB_SOURCE_OR_UPSTREAM,
     },
   ],
   icons: {
-    icon: [{ url: '/icon.png' }, { url: '/favicon.ico' }],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
+    icon: [{ url: '/icon.png?v=klib1' }, { url: '/favicon.ico?v=klib1' }],
+    apple: [{ url: '/apple-touch-icon.png?v=klib1', sizes: '180x180' }],
   },
   appleWebApp: {
     capable: true,
-    title: 'Readest',
+    title: 'KLib Reader',
     statusBarStyle: 'default',
   },
   openGraph: {

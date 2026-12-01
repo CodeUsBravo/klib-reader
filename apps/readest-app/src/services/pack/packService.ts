@@ -7,9 +7,14 @@ import { makeSafeFilename } from '@/utils/misc';
 import { getFileExtension } from '@/utils/path';
 import { configureZip } from '@/utils/zip';
 
-export const READEST_PACK_EXT = 'rbooks';
-export const READEST_PACK_MIME = 'application/x-readest-books';
-export const MANIFEST_FILENAME = 'readest-manifest.json';
+// KLib Reader: packs are saved as .kbooks with a klib-manifest.json. Packs made by
+// Readest (.rbooks, readest-manifest.json) still open.
+export const READEST_PACK_EXT = 'kbooks';
+export const LEGACY_PACK_EXTS = ['rbooks'];
+export const READEST_PACK_MIME = 'application/x-klib-books';
+export const MANIFEST_FILENAME = 'klib-manifest.json';
+export const LEGACY_MANIFEST_FILENAMES = ['readest-manifest.json'];
+const PACK_FORMATS: readonly string[] = ['kbooks', 'rbooks'];
 
 export const MAX_PACK_ENTRIES = 5_000;
 export const MAX_PACK_ENTRY_BYTES = 1_024 * 1_024 * 1_024; // 1 GB per book
@@ -28,7 +33,7 @@ export interface ReadestPackBookMeta {
 }
 
 export interface ReadestPackManifest {
-  format: 'rbooks';
+  format: 'kbooks' | 'rbooks';
   version: 1;
   createdAt: number;
   collection?: {
@@ -81,7 +86,8 @@ export const resolveImportGroup = (
  * Checks if a given filename or path has the .rbooks extension.
  */
 export const isReadestPackFile = (filename: string): boolean => {
-  return getFileExtension(filename).toLowerCase() === READEST_PACK_EXT;
+  const ext = getFileExtension(filename).toLowerCase();
+  return ext === READEST_PACK_EXT || LEGACY_PACK_EXTS.includes(ext);
 };
 
 /**
@@ -186,7 +192,7 @@ export async function createCollectionPack(
   }
 
   const manifest: ReadestPackManifest = {
-    format: 'rbooks',
+    format: 'kbooks',
     version: 1,
     createdAt: Date.now(),
     collection: collectionName
@@ -206,7 +212,7 @@ export async function createCollectionPack(
   const data = await blob.arrayBuffer();
 
   const sanitizedName = collectionName?.trim().replace(/\s+/g, '_');
-  const safeColName = sanitizedName ? makeSafeFilename(sanitizedName) : 'readest-collection';
+  const safeColName = sanitizedName ? makeSafeFilename(sanitizedName) : 'klib-collection';
   const filename = `${safeColName}.${READEST_PACK_EXT}`;
 
   return {
@@ -217,7 +223,7 @@ export async function createCollectionPack(
 }
 
 /**
- * Extracts book files and manifest metadata from a .rbooks archive.
+ * Extracts book files and manifest metadata from a .kbooks (or Readest .rbooks) archive.
  * Includes Zip-Slip and path traversal protection.
  */
 export async function extractCollectionPack(
@@ -256,9 +262,10 @@ export async function extractCollectionPack(
     }
 
     let manifest: ReadestPackManifest | undefined;
-    const manifestEntry = entries.find(
-      (entry) =>
-        entry.filename === MANIFEST_FILENAME || entry.filename.endsWith(`/${MANIFEST_FILENAME}`),
+    const manifestEntry = entries.find((entry) =>
+      [MANIFEST_FILENAME, ...LEGACY_MANIFEST_FILENAMES].some(
+        (name) => entry.filename === name || entry.filename.endsWith(`/${name}`),
+      ),
     );
 
     if (manifestEntry) {
@@ -271,7 +278,7 @@ export async function extractCollectionPack(
           if (
             parsed &&
             typeof parsed === 'object' &&
-            (parsed as { format?: unknown }).format === 'rbooks' &&
+            PACK_FORMATS.includes(String((parsed as { format?: unknown }).format)) &&
             Array.isArray((parsed as { books?: unknown }).books)
           ) {
             const candidate = parsed as ReadestPackManifest;

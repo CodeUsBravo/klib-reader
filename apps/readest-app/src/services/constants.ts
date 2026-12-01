@@ -48,6 +48,7 @@ import {
 } from './handwriting/model';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
 import { DEFAULT_PARAGRAPH_GAP_SEC, DEFAULT_SENTENCE_GAP_SEC } from './tts/gap';
+import { KLIB_WEB_URL } from '@/klib';
 
 export const DATA_SUBDIR = 'Readest';
 export const LOCAL_BOOKS_SUBDIR = `${DATA_SUBDIR}/Books`;
@@ -74,6 +75,7 @@ export const SUPPORTED_BOOK_EXTS = [
   'htm',
   'mhtml',
   'mht',
+  'kbooks',
   'rbooks',
   // docx/rtf are never parsed natively: importBook converts them to EPUB and
   // imports the result. Listed here so every picker / drag-drop / folder-walk
@@ -262,7 +264,7 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   autoImportBooksOnOpen: false,
   telemetryEnabled: true,
   discordRichPresenceEnabled: false,
-  libraryViewMode: 'grid',
+  libraryViewMode: 'list', // KLib Reader: list view by default (design A)
   librarySortBy: LibrarySortByType.Updated,
   librarySortAscending: false,
   librarySortByAuto: true,
@@ -357,7 +359,7 @@ export const DEFAULT_READSETTINGS: ReadSettings = {
   notebookWidth: '25%',
   isNotebookPinned: false,
   notebookActiveTab: 'notes',
-  translationProvider: 'deepl',
+  translationProvider: 'google', // KLib Reader: Google instead of DeepL
   translateTargetLang: 'EN',
   wordLensAutoDownload: true,
 
@@ -575,7 +577,7 @@ export const DEFAULT_TTS_CONFIG: TTSConfig = {
 
 export const DEFAULT_TRANSLATOR_CONFIG: TranslatorConfig = {
   translationEnabled: false,
-  translationProvider: 'deepl',
+  translationProvider: 'google', // KLib Reader: Google instead of DeepL
   translationPromptId: 'default',
   translateTargetLang: '',
   showTranslateSource: true,
@@ -999,8 +1001,9 @@ export const BOOK_IDS_SEPARATOR = '+';
 
 export const DOWNLOAD_READEST_URL = 'https://readest.com?utm_source=readest_web';
 
-export const READEST_WEB_BASE_URL = 'https://web.readest.com';
-export const READEST_NODE_BASE_URL = 'https://node.readest.com';
+// KLib Reader: KLib's own web address ('' = this same site), never Readest's.
+export const READEST_WEB_BASE_URL = KLIB_WEB_URL;
+export const READEST_NODE_BASE_URL = KLIB_WEB_URL;
 
 export const SHARE_BASE_URL = `${READEST_WEB_BASE_URL}/s`;
 export const SHARE_EXPIRATION_DAYS = [1, 3, 7] as const;
@@ -1042,7 +1045,7 @@ export const READEST_PUBLIC_STORAGE_BASE_URL = 'https://storage.readest.com';
 // (e.g. published book covers) are linked through this host.
 export const READEST_PUBLIC_ASSETS_BASE_URL = 'https://assets.readest.com';
 
-export const READEST_OPDS_USER_AGENT = 'Readest/1.0 (OPDS Browser)';
+export const READEST_OPDS_USER_AGENT = 'KLibReader/1.0 (OPDS Browser)';
 
 export const SYNC_PROGRESS_INTERVAL_SEC = 3;
 export const SYNC_NOTES_INTERVAL_SEC = 5;

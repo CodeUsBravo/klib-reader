@@ -53,7 +53,7 @@ export const ankiCardOf = (
   const back = [hint, source.length ? `<small>${escapeHtml(source.join(' — '))}</small>` : '']
     .filter(Boolean)
     .join('<br>');
-  const tags = ['readest', bookTag(occ?.bookTitle)].filter(Boolean);
+  const tags = ['klib', bookTag(occ?.bookTitle)].filter(Boolean);
   return { word, front, back, tags };
 };
 

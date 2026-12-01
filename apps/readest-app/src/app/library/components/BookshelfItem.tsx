@@ -28,6 +28,8 @@ import BookItem from './BookItem';
 import GroupItem from './GroupItem';
 import BookContextMenuPopup, { type BookContextMenuItem } from './BookContextMenuPopup';
 import { useOpenBook } from '../hooks/useOpenBook';
+import { useLibraryStore } from '@/store/libraryStore';
+import { isInKLibList, withKLibList } from '../utils/klibLists';
 
 // A native popup blocks Tauri's main thread until the menu is dismissed and
 // holds the webview's resources table lock for that whole time, while
@@ -136,7 +138,8 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   showSeriesIndex,
 }) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
+  const { envConfig, appService } = useEnv();
+  const { updateBooks } = useLibraryStore();
   const { active: dragActive } = useDndContext();
   const itemRef = useRef<HTMLDivElement>(null);
   const pressWasDragged = useRef(false);
@@ -228,6 +231,23 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
         text: _('Clear Status'),
         action: async () => {
           handleUpdateReadingStatus(book, undefined);
+        },
+      },
+      // KLib Reader: ReadEra-style reading lists.
+      toggleToRead: {
+        text: isInKLibList(book, 'toRead') ? _('Remove from To read') : _('Add to To read'),
+        action: async () => {
+          await updateBooks(envConfig, [
+            withKLibList(book, 'toRead', !isInKLibList(book, 'toRead')),
+          ]);
+        },
+      },
+      toggleFavorite: {
+        text: isInKLibList(book, 'favorites') ? _('Remove from Favorites') : _('Add to Favorites'),
+        action: async () => {
+          await updateBooks(envConfig, [
+            withKLibList(book, 'favorites', !isInKLibList(book, 'favorites')),
+          ]);
         },
       },
       showDetails: {

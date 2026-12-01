@@ -6,6 +6,7 @@ import {
   convertReadEraDocToBookNotes,
   findReadEraTextRange,
   mapReadEraColor,
+  READERA_GREY,
 } from '@/services/annotation/providers/readera';
 
 const parseDoc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
@@ -82,6 +83,13 @@ describe('findReadEraTextRange', () => {
     expect(findReadEraTextRange(doc, 'Alice')).not.toBeNull();
   });
 
+  it('matches text where ReadEra dropped the space at an element boundary', () => {
+    const doc = parseDoc('<p><span>Primary Class:</span> <span>Mana Weaver</span> rank</p>');
+    const range = findReadEraTextRange(doc, 'Primary Class:Mana Weaver', true);
+    expect(range).not.toBeNull();
+    expect(range!.toString()).toBe('Primary Class: Mana Weaver');
+  });
+
   it('returns null when the text is not in the document', () => {
     const doc = parseDoc('<p>Nothing to see here.</p>');
     expect(findReadEraTextRange(doc, 'a passage from another book')).toBeNull();
@@ -92,6 +100,16 @@ describe('mapReadEraColor', () => {
   it('maps every ReadEra marker to a distinct Readest color', () => {
     const colors = [0, 1, 2, 3, 4].map(mapReadEraColor);
     expect(new Set(colors).size).toBe(5);
+  });
+
+  it("follows ReadEra's palette order: grey, red, yellow, green, blue", () => {
+    expect([0, 1, 2, 3, 4].map(mapReadEraColor)).toEqual([
+      READERA_GREY,
+      'red',
+      'yellow',
+      'green',
+      'blue',
+    ]);
   });
 
   it('falls back to yellow for an unknown marker', () => {

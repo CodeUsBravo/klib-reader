@@ -26,11 +26,11 @@ export const ANKI_DECK = 'Readest Vocabulary';
 /** Readest's own note type, which Sync creates. */
 export const ANKI_NOTE_TYPE = 'Readest Vocabulary';
 
-const LANG_TAG_PREFIX = 'readest::lang::';
+const LANG_TAG_PREFIX = 'klib::lang::';
 // The mark tag Sync keeps on each note in step with the word (none for Looked Up).
 const MARK_TAGS: Partial<Record<VocabularyState, string>> = {
-  learning: 'readest::learning',
-  mastered: 'readest::mastered',
+  learning: 'klib::learning',
+  mastered: 'klib::mastered',
 };
 const isMarkTag = (tag: string) => Object.values(MARK_TAGS).includes(tag.toLowerCase());
 
@@ -92,7 +92,9 @@ export const ankiWordOf = (fields: string[]): string | null => {
   return word && !tooLong(word) ? word : null;
 };
 
-const isReadestNote = (tags: string) => tags.split(/\s+/).includes('readest');
+// KLib Reader tags its Anki notes 'klib'; notes Readest made ('readest') are still recognised.
+const isReadestNote = (tags: string) =>
+  tags.split(/\s+/).some((tag) => tag === 'klib' || tag === 'readest');
 
 export const ankiHintOf = (fields: string[], tags = ''): string | undefined => {
   let back = fields[1] ?? '';

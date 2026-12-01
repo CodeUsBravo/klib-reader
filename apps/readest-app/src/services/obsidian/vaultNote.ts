@@ -87,7 +87,7 @@ export const createVaultNote = (book: VaultBook): string =>
     `author: ${JSON.stringify(book.author)}`,
     ...(book.cover ? [`cover: ${JSON.stringify(`[[${book.cover}]]`)}`] : []),
     ...(book.progress !== null ? [`progress: ${book.progress}`] : []),
-    `readest_book_id: ${book.hash}`,
+    `klib_book_id: ${book.hash}`,
     'tags:',
     '  - readest',
     '---',
@@ -141,7 +141,7 @@ export const mergeVaultNote = (
     const key = /^(["']?)progress\1:.*$/m;
     frontmatter = key.test(frontmatter)
       ? frontmatter.replace(key, progress)
-      : frontmatter.replace(/^readest_book_id:/m, `${progress}\n$&`);
+      : frontmatter.replace(/^(?:klib|readest)_book_id:/m, `${progress}\n$&`);
   }
   const lines = body.replace(/\s+$/, '').split('\n');
   const written: WrittenBlocks = { ...previous };

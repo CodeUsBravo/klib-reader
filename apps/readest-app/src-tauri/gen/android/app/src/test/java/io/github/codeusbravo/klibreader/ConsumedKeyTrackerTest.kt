@@ -1,4 +1,4 @@
-package com.bilingify.readest
+package io.github.codeusbravo.klibreader
 
 import android.view.KeyEvent
 import org.junit.Assert.assertFalse

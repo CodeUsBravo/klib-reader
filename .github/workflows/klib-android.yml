@@ -1,0 +1,137 @@
+# KLib Reader: build the Android app (arm64 APK) on GitHub's machines.
+# Run it from the Actions tab (Run workflow), or push a tag like klib-v0.1.0.
+# The finished APK is attached to a GitHub release, so a phone can download it directly.
+#
+# Signing: the APK is signed with KLib's own key, stored in three repository
+# secrets (KLIB_ANDROID_KEY_BASE64, KLIB_ANDROID_KEY_PASSWORD, KLIB_ANDROID_KEY_ALIAS).
+# Every build must use the same key, or phones refuse to install it as an update.
+name: KLib Android
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['klib-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: klib-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+
+      - name: check the signing key is set up
+        env:
+          KEY_BASE64: ${{ secrets.KLIB_ANDROID_KEY_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.KLIB_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KLIB_ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEY_BASE64" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Add the KLIB_ANDROID_KEY_* secrets (Settings > Secrets and variables > Actions) before building."
+            exit 1
+          fi
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools'
+
+      - name: install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          key: klib-android-aarch64-cargo
+
+      # KLib uses no analytics, crash reporting or Readest accounts, so the
+      # only build setting is the platform.
+      - name: create .env.local file for Next.js
+        run: echo "NEXT_PUBLIC_APP_PLATFORM=tauri" > apps/readest-app/.env.local
+
+      - name: build the APK
+        timeout-minutes: 90
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          KEY_BASE64: ${{ secrets.KLIB_ANDROID_KEY_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.KLIB_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KLIB_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          cd apps/readest-app/
+          # Regenerate the Android project for KLib's app ID, then put back the
+          # files KLib keeps in git (MainActivity, icons, manifest, build script).
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init
+          git checkout .
+
+          printf '%s' "$KEY_BASE64" | base64 -d > "$RUNNER_TEMP/klib-release.jks"
+          {
+            echo "keyAlias=$KEY_ALIAS"
+            echo "password=$KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/klib-release.jks"
+          } > src-tauri/gen/android/keystore.properties
+
+          pnpm tauri android build -t aarch64
+
+          version=$(node -p "require('./package.json').version")
+          apk="KLib-Reader_${version}-${GITHUB_RUN_NUMBER}_arm64.apk"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "../../$apk"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: keep the APK with this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.APK }}
+          path: ${{ env.APK }}
+
+      - name: publish the APK as a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          else
+            tag="klib-android-${VERSION}-${GITHUB_RUN_NUMBER}"
+          fi
+          gh release create "$tag" "$APK" \
+            --target "$GITHUB_SHA" \
+            --title "KLib Reader ${VERSION} (Android build ${GITHUB_RUN_NUMBER})" \
+            --notes "Android APK for arm64 phones. Download it on your phone and open it to install." \
+            --prerelease

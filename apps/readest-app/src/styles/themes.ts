@@ -152,8 +152,9 @@ export const themes = [
     name: 'default',
     label: _('Default'),
     colors: {
-      light: generateLightPalette({ fg: '#171717', bg: '#ffffff', primary: '#0066cc' }),
-      dark: generateDarkPalette({ fg: '#e0e0e0', bg: '#222222', primary: '#77bbee' }),
+      // KLib Reader: brand navy (light) and a light navy that reads on dark grey (dark).
+      light: generateLightPalette({ fg: '#171717', bg: '#ffffff', primary: '#1E2A44' }),
+      dark: generateDarkPalette({ fg: '#e0e0e0', bg: '#222222', primary: '#9FB3DA' }),
     },
   },
   {

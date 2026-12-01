@@ -25,6 +25,7 @@ import { stubTranslation as _ } from '@/utils/misc';
 import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 
 // Only these pick which view is shown; sort, view and search update it in place.
 const NAVIGATION_PARAMS = ['group', 'shelf', 'groupBy'];
@@ -1249,6 +1250,8 @@ export type BookContextMenuItemId =
   | 'markUnread'
   | 'markAbandoned'
   | 'clearStatus'
+  | 'toggleToRead'
+  | 'toggleFavorite'
   | 'showDetails'
   | 'showInFinder'
   | 'searchGoodreads'
@@ -1384,6 +1387,8 @@ export const getBookContextMenuItemIds = (
   ) {
     ids.push('clearStatus');
   }
+  // KLib Reader: ReadEra-style reading lists.
+  ids.push('toggleToRead', 'toggleFavorite');
   ids.push('showDetails', 'showInFinder', 'searchGoodreads');
   // A feed book has no file to move: every transfer action would fail, and the
   // share dialog uploads before it can hand out a link (issue #5307).
@@ -1392,7 +1397,8 @@ export const getBookContextMenuItemIds = (
     if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first
     // if the book hasn't been pushed yet.
-    if (book.downloadedAt || book.uploadedAt) ids.push('share');
+    // KLib Reader: share links live on Readest's server, so no Share item.
+    if (KLIB_ACCOUNTS_ENABLED && (book.downloadedAt || book.uploadedAt)) ids.push('share');
     // LocalSend needs the file on this device; cloud-only books are excluded.
     if (opts?.localSend && (book.downloadedAt || book.filePath)) ids.push('sendNearby');
   }
