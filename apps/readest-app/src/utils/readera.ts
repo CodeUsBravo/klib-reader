@@ -42,6 +42,8 @@ export interface ReadEraNote {
 }
 
 export interface ReadEraDoc {
+  /** KLib Reader: ReadEra's id of the document (`sha-1:…`), which collections list. */
+  uri?: string;
   format?: string;
   /** Original file name without extension. */
   fileName?: string;
@@ -55,6 +57,26 @@ export interface ReadEraDoc {
   bookmarks: ReadEraNote[];
   /** KLib Reader: the reader's star rating (`doc_rating`) and review text. */
   review?: ReadEraReview;
+  /** KLib Reader: the book files ReadEra knew it by (`links`), with extension. */
+  files?: ReadEraFile[];
+  /** KLib Reader: ReadEra's reading lists and series, for the whole-library import. */
+  favorite?: boolean;
+  toRead?: boolean;
+  haveRead?: boolean;
+  /** `user_series`, e.g. "Mother of Learning #3". */
+  series?: string;
+  lastReadAt?: number;
+}
+
+export interface ReadEraFile {
+  name: string;
+  size?: number;
+}
+
+/** KLib Reader: a ReadEra collection and the `uri`s of its documents. */
+export interface ReadEraCollection {
+  title: string;
+  docs: string[];
 }
 
 export interface ReadEraReview {
@@ -152,6 +174,18 @@ const parseReview = (
   return { rating, text, updatedAt };
 };
 
+const parseFiles = (value: unknown): ReadEraFile[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const link = asRecord(item);
+    const name = asString(link?.['file_name']);
+    return name ? [{ name, size: asNumber(link?.['file_size']) }] : [];
+  });
+};
+
+/** A ReadEra list membership is the time the book joined it. */
+const isSet = (value: unknown): boolean => (asNumber(value) ?? 0) > 0;
+
 const parseDoc = (value: unknown): ReadEraDoc | null => {
   const record = asRecord(value);
   const data = asRecord(record?.['data']);
@@ -159,6 +193,7 @@ const parseDoc = (value: unknown): ReadEraDoc | null => {
   // Documents the user deleted stay in the backup with a delete timestamp.
   if (asNumber(data['doc_delete_time'])) return null;
   return {
+    uri: asString(record?.['uri']),
     format: asString(data['doc_format']),
     fileName: asString(data['doc_file_name_title']),
     md5: asString(data['doc_md5']),
@@ -169,6 +204,12 @@ const parseDoc = (value: unknown): ReadEraDoc | null => {
     citations: parseNotes(record?.['citations']),
     bookmarks: parseNotes(record?.['bookmarks']),
     review: parseReview(data, parseNotes(record?.['reviews'])),
+    files: parseFiles(record?.['links']),
+    favorite: isSet(data['doc_favorites_time']),
+    toRead: isSet(data['doc_to_read_time']),
+    haveRead: isSet(data['doc_have_read_time']),
+    series: asString(data['user_series'])?.trim() || undefined,
+    lastReadAt: asNumber(data['doc_last_read_time']) || undefined,
   };
 };
 
@@ -186,8 +227,32 @@ export const parseReadEraBackup = (content: string): ReadEraDoc[] | null => {
 };
 
 /**
+ * KLib Reader: the collections of a backup (`colls` in `library.json`, or
+ * `colls.json` in a newer backup, which `extractReadEraLibrary` joins in).
+ */
+export const parseReadEraCollections = (content: string): ReadEraCollection[] => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return [];
+  }
+  const colls = asRecord(parsed)?.['colls'];
+  if (!Array.isArray(colls)) return [];
+  return colls.flatMap((value) => {
+    const record = asRecord(value);
+    const title = asString(asRecord(record?.['data'])?.['coll_title'])?.trim();
+    const docs = Array.isArray(record?.['docs'])
+      ? record['docs'].filter((uri): uri is string => typeof uri === 'string')
+      : [];
+    return title && docs.length ? [{ title, docs }] : [];
+  });
+};
+
+/**
  * Read `library.json` out of a ReadEra backup archive, or join the
- * `docs_N.json` files of a newer backup into the same `{ docs }` shape.
+ * `docs_N.json` files of a newer backup into the same `{ docs }` shape
+ * (KLib Reader: with `colls.json` as `colls`).
  * Returns null when the archive is not a ReadEra backup (or not a zip at all).
  */
 export const extractReadEraLibrary = async (data: ArrayBuffer): Promise<string | null> => {
@@ -215,7 +280,20 @@ export const extractReadEraLibrary = async (data: ArrayBuffer): Promise<string |
       if (!Array.isArray(parsed)) return null;
       docs.push(...parsed);
     }
-    return JSON.stringify({ docs });
+    const collsEntry = entries.find(
+      (item) =>
+        !item.directory &&
+        (item.filename === 'colls.json' || item.filename.endsWith('/colls.json')),
+    );
+    let colls: unknown = [];
+    if (collsEntry && !collsEntry.directory) {
+      try {
+        colls = JSON.parse(await collsEntry.getData(new TextWriter()));
+      } catch {
+        colls = [];
+      }
+    }
+    return JSON.stringify({ docs, colls });
   } catch {
     return null;
   } finally {
@@ -239,7 +317,7 @@ export const normalizeReadEraXPointer = (xpointer: string): string =>
     .replace(/^(\/body\/DocFragment\[\d+\]\/body)\/(?:html\/)?body/, '$1')
     .replace(/\/autoBoxing(\[\d+\])?/g, '');
 
-const normalizeText = (value: string | undefined): string =>
+export const normalizeText = (value: string | undefined): string =>
   (value ?? '')
     .toLowerCase()
     .normalize('NFKD')
@@ -258,7 +336,7 @@ const normalizeText = (value: string | undefined): string =>
  */
 const MIN_CONTAINED_TITLE_LENGTH = 12;
 
-const containsTitle = (a: string, b: string): boolean => {
+export const containsTitle = (a: string, b: string): boolean => {
   const shorter = Math.min(a.length, b.length);
   if (shorter < MIN_CONTAINED_TITLE_LENGTH) return false;
   if (!a.includes(b) && !b.includes(a)) return false;
@@ -266,7 +344,10 @@ const containsTitle = (a: string, b: string): boolean => {
 };
 
 /** ReadEra formats that map onto a Readest book format of the same name. */
-const matchesFormat = (docFormat: string | undefined, bookFormat: string | undefined): boolean => {
+export const matchesFormat = (
+  docFormat: string | undefined,
+  bookFormat: string | undefined,
+): boolean => {
   if (!docFormat || !bookFormat) return true;
   return docFormat.toUpperCase() === bookFormat.toUpperCase();
 };

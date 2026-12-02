@@ -295,6 +295,11 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           const doc = await new DocumentLoader(file, {
             nativeFilePath: nativeFilePath ?? undefined,
             widePages: makeWidePages(config),
+            // KLib Reader: split two-page scans (services/klib/pdfSplit.ts).
+            klibPdf: {
+              split: !!config.viewSettings?.klibPdfSplit,
+              writingMode: config.viewSettings?.writingMode,
+            },
           }).open();
           bookDoc = doc.book;
           docFormat = doc.format;

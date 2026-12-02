@@ -10,6 +10,7 @@ export type AnnotationToolType =
   | 'systemdictionary'
   | 'vocabulary'
   | 'translate'
+  | 'translateapp'
   | 'tts'
   | 'proofread'
   | 'share'

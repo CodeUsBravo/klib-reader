@@ -25,7 +25,9 @@ export type BookFormat =
   // Streaming audiobook from an OPDS catalog; filePath is opdsaudio://<encoded entry> (#6224)
   | 'OPDSAUDIO'
   // Streaming audiobook from BookOrbit's audiobook API; filePath is bookorbit://<bookId> (#6224)
-  | 'BOOKORBIT';
+  | 'BOOKORBIT'
+  // KLib Reader: an audiobook on the device (M4B, or a folder of MP3s); see book.klibAudio.
+  | 'AUDIO';
 export type BookNoteType = 'bookmark' | 'annotation' | 'excerpt' | 'notebook' | 'ink';
 export type ReadingStatus = 'unread' | 'reading' | 'finished' | 'abandoned';
 export type HighlightStyle = 'highlight' | 'underline' | 'squiggly';
@@ -191,6 +193,38 @@ export interface Book {
      (services/klib/bookReview.ts). It syncs with the library on its own
      `updatedAt` clock, so reading on another device never overwrites it. */
   klibReview?: KLibBookReview;
+  /* KLib Reader: an audiobook on the device (format 'AUDIO'): its files and
+     chapters (services/klib/audiobooks.ts). */
+  klibAudio?: KLibAudiobook;
+}
+
+/** One audio file of a KLib audiobook. `path` is under Books/ when copied. */
+export interface KLibAudioFile {
+  name: string;
+  path: string;
+  duration: number;
+  mimeType: string;
+  size: number;
+}
+
+/** A KLib audiobook's files and chapters (chapters on the whole timeline, in seconds). */
+export interface KLibAudiobook {
+  files: KLibAudioFile[];
+  chapters: { id: number; start: number; end: number; title: string }[];
+  narrator?: string;
+  /** The files are read where they are, not copied into the library. */
+  inPlace?: boolean;
+  /** Places the listener marked in the player, in order. */
+  bookmarks?: KLibAudioBookmark[];
+}
+
+/** A place in a KLib audiobook, in seconds from its start. */
+export interface KLibAudioBookmark {
+  id: string;
+  position: number;
+  /** The chapter it is in, when marked. */
+  chapter?: string;
+  createdAt: number;
 }
 
 export interface KLibBookReview {
@@ -311,6 +345,15 @@ export interface BookLayout {
   /* KLib Reader: a tap in the page's top-right corner switches day/night
      (app/reader/utils/klibCornerTap.ts). Unset means on. */
   cornerTapThemeToggle?: boolean;
+  /* KLib Reader: footnotes shown at the bottom of the page they are referenced
+     on, as in a paper book (app/reader/utils/klibPageNotes.ts). Unset means on. */
+  klibPageNotes?: boolean;
+  /* KLib Reader: PDF pages cut to their content, without the white margins
+     (services/klib/pdfCrop.ts). Unset means off. */
+  klibPdfCrop?: boolean;
+  /* KLib Reader: each half of a wide PDF page (a scan of an open book) shown
+     as a page of its own (services/klib/pdfSplit.ts). Unset means off. */
+  klibPdfSplit?: boolean;
   disableDoubleClick: boolean;
   /* What opens the image viewer on an image (#7145). Set per book; unset means
      long press in fixed-layout books and tap in the others. */

@@ -197,9 +197,9 @@ describe('useFileSelector book selection with a duplicate-download marker', () =
 
   test('reports the files it dropped instead of returning an empty selection silently', async () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch').mockResolvedValue();
-    // .doc (legacy binary Word) stays unsupported; .docx converts to EPUB on
-    // import and is therefore an accepted book extension now.
-    basenameMock.mockResolvedValueOnce('resume.doc');
+    // .odt stays unsupported (KLib Reader converts .doc and .docx to EPUB on
+    // import, so both are accepted book extensions).
+    basenameMock.mockResolvedValueOnce('resume.odt');
     const { appService } = makeAppService('android', [
       'content://com.android.providers.downloads/document/7',
     ]);
@@ -208,7 +208,7 @@ describe('useFileSelector book selection with a duplicate-download marker', () =
     const result = await select({ type: 'books', multiple: true });
 
     expect(result.files).toHaveLength(0);
-    expect(result.skipped).toEqual(['resume.doc']);
+    expect(result.skipped).toEqual(['resume.odt']);
     // The caller names them once the rest has imported (#6991).
     expect(dispatchSpy).not.toHaveBeenCalled();
     dispatchSpy.mockRestore();
@@ -230,7 +230,7 @@ describe('useFileSelector book selection with a duplicate-download marker', () =
 describe('useFileSelector reports every file it skips', () => {
   test('keeps the supported file and still names the one it dropped', async () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch').mockResolvedValue();
-    basenameMock.mockResolvedValueOnce('novel.epub').mockResolvedValueOnce('resume.doc');
+    basenameMock.mockResolvedValueOnce('novel.epub').mockResolvedValueOnce('resume.odt');
     const { appService } = makeAppService('android', [
       'content://com.android.providers.downloads/document/1',
       'content://com.android.providers.downloads/document/2',
@@ -242,7 +242,7 @@ describe('useFileSelector reports every file it skips', () => {
     expect(result.files).toEqual([expect.objectContaining({ name: 'novel.epub' })]);
     // Only the rejected file is named, and the caller toasts it after the
     // import, whose own success toast would replace it (#6991).
-    expect(result.skipped).toEqual(['resume.doc']);
+    expect(result.skipped).toEqual(['resume.odt']);
     expect(dispatchSpy).not.toHaveBeenCalled();
     dispatchSpy.mockRestore();
   });

@@ -53,7 +53,12 @@ vi.mock('@/hooks/useResponsiveSize', () => ({
 
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
 
-vi.mock('@/services/environment', () => ({ isWebAppPlatform: () => false }));
+// KLib Reader: the details view's review section reads the library store,
+// which asks isTauriAppPlatform when it is created.
+vi.mock('@/services/environment', () => ({
+  isWebAppPlatform: () => false,
+  isTauriAppPlatform: () => false,
+}));
 
 vi.mock('@/libs/metadata', () => ({ searchMetadata: vi.fn(async () => []) }));
 

@@ -23,6 +23,7 @@ export const ALL_ANNOTATION_TOOL_TYPES: AnnotationToolType[] = [
   'systemdictionary',
   'vocabulary',
   'translate',
+  'translateapp',
   'tts',
   'proofread',
   'share',
@@ -65,9 +66,11 @@ const sanitize = (items: AnnotationToolType[] | undefined): AnnotationToolType[]
 };
 
 // Share needs a share sheet, and the system dictionary tool the macOS, iOS or
-// Android handoff: elsewhere neither is offered.
+// Android handoff: elsewhere neither is offered. KLib's Translate in Another
+// App rides the same handoff.
 const isOffered = (type: AnnotationToolType, canShare: boolean, canLookUpSystem: boolean) =>
-  (canShare || type !== 'share') && (canLookUpSystem || type !== 'systemdictionary');
+  (canShare || type !== 'share') &&
+  (canLookUpSystem || (type !== 'systemdictionary' && type !== 'translateapp'));
 
 // Visible tools to render in the live selection toolbar, in order.
 export const getToolbarToolTypes = (

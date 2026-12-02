@@ -221,6 +221,30 @@ export const invokeSystemDictionary = async (
   }
 };
 
+/** KLib Reader: text can go to a translation app (Android only). */
+export const isTranslateInAppSupported = (): boolean => getSystemDictionaryOS() === 'android';
+
+/**
+ * KLib Reader: hand `text` to a translation app (Google Translate, DeepL…)
+ * through the same `ACTION_PROCESS_TEXT` handoff as the system dictionary,
+ * leaving the dictionary picked in Settings alone. The app picked the first
+ * time is used again; `choose` asks which app first (and remembers the new
+ * pick). Returns false where there is no such app or platform.
+ */
+export const invokeTranslateInApp = async (text: string, choose = false): Promise<boolean> => {
+  const trimmed = text.trim();
+  if (!trimmed || !isTauriAppPlatform() || !isTranslateInAppSupported()) return false;
+  try {
+    const result = await invoke<MobileLookupResponse>('plugin:native-bridge|show_lookup_popover', {
+      payload: { word: trimmed, mode: choose ? 'translate-choose' : 'translate' },
+    });
+    return !result?.unavailable && result?.success === true;
+  } catch (error) {
+    console.warn('[systemDictionary] translation handoff failed', error);
+    return false;
+  }
+};
+
 /** Android: an app a lookup can be sent to (an `ACTION_PROCESS_TEXT` handler). */
 export interface LookupApp {
   packageName: string;

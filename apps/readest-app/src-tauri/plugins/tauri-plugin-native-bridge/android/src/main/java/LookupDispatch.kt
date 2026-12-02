@@ -78,3 +78,23 @@ fun decideLookupDispatch(
         else -> LookupDispatch.DispatchChooser(browsers)
     }
 }
+
+/**
+ * KLib Reader: how to send text to a translation app. Never the system
+ * resolver, whose "Always" would also become the dictionary: the app picked
+ * in the chooser is remembered apart from the dictionary instead.
+ *
+ * @param remembered the translation app picked before, or `null` to ask again.
+ */
+fun decideTranslateDispatch(
+    handlers: List<LookupHandler>,
+    browserPackages: Set<String>,
+    remembered: LookupHandler?,
+): LookupDispatch {
+    val apps = handlers.filter { it.packageName !in browserPackages }
+    if (apps.isEmpty()) return LookupDispatch.Unavailable
+    val saved = remembered?.takeIf { it in apps }
+    if (saved != null) return LookupDispatch.DispatchExplicit(saved)
+    if (apps.size == 1) return LookupDispatch.DispatchExplicit(apps[0])
+    return LookupDispatch.DispatchChooser(handlers.filter { it.packageName in browserPackages })
+}

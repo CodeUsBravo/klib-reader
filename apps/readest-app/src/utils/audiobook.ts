@@ -8,12 +8,14 @@ export const ABS_FILE_SCHEME = 'abs://';
 /**
  * True when `book` plays through the audiobook player rather than the reader:
  * an Audiobookshelf stream, or audio streamed from an OPDS catalog (#6224).
- * Neither has a local file.
+ * Neither has a local file. KLib Reader: also an audiobook on the device
+ * (format AUDIO, services/klib/audiobooks.ts), whose files no sync uploads.
  */
 export const isAudiobook = (book: {
   format: Book['format'];
   metadata?: Book['metadata'];
 }): boolean =>
+  book.format === 'AUDIO' ||
   book.format === 'OPDSAUDIO' ||
   book.format === 'BOOKORBIT' ||
   (book.format === 'ABS' && book.metadata?.absMediaType !== 'ebook');

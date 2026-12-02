@@ -195,6 +195,21 @@ describe('importBook DOCX/RTF conversion', () => {
     });
   });
 
+  // KLib Reader: old Word documents go through the same path.
+  it('converts an old Word .doc through the same worker path', async () => {
+    const source = makeSourceDoc('livro.doc');
+    service.getFs().openFile.mockResolvedValue(source);
+
+    const result = await service.importBook('/library/livro.doc', []);
+
+    expect(result).not.toBeNull();
+    expect(mockConvertDocx).toHaveBeenCalledWith({
+      kind: 'doc',
+      bytes: expect.any(ArrayBuffer),
+      fileName: 'livro.doc',
+    });
+  });
+
   it('rejects and still closes the source when conversion fails', async () => {
     const source = makeSourceDoc();
     service.getFs().openFile.mockResolvedValue(source);

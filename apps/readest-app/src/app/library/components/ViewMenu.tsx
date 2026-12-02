@@ -1,5 +1,10 @@
 import { eventDispatcher } from '@/utils/event';
-import { BOOKSHELF_GROUP_LABELS, BOOKSHELF_SORT_LABELS } from '@/services/bookshelves/definitions';
+import {
+  AUDIOBOOKS_BOOKSHELF_ID,
+  BOOKSHELF_GROUP_LABELS,
+  BOOKSHELF_SORT_LABELS,
+} from '@/services/bookshelves/definitions';
+import { resolveBookshelfGroupBy } from '@/services/bookshelves/grouping';
 import {
   METADATA_SORT_BY_ORDER,
   getGlobalBookshelfSort,
@@ -41,7 +46,18 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const autoColumns = settings.libraryAutoColumns;
   const columns = settings.libraryColumns;
-  const groupBy = ensureLibraryGroupByType(searchParams?.get('groupBy'), settings.libraryGroupBy);
+  const globalGroupBy = ensureLibraryGroupByType(
+    searchParams?.get('groupBy'),
+    settings.libraryGroupBy,
+  );
+  // KLib Reader: the audiobooks' own view (KLib menu, Audiobooks) groups them
+  // its own way, kept on the Audiobooks shelf: books grouped by collection and
+  // audiobooks by author, say.
+  const klibAudioView = searchParams?.get('shelf') === AUDIOBOOKS_BOOKSHELF_ID;
+  const audioShelf = klibAudioView
+    ? readBookshelves(settings).find((shelf) => shelf.id === AUDIOBOOKS_BOOKSHELF_ID)
+    : undefined;
+  const groupBy = audioShelf ? resolveBookshelfGroupBy(audioShelf, globalGroupBy) : globalGroupBy;
   const globalSort = getGlobalBookshelfSort(settings, searchParams);
   const customShelf = readBookshelves(settings).find(
     (shelf) =>
@@ -117,6 +133,20 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   };
 
   const handleSetGroupBy = async (value: LibraryGroupByType) => {
+    if (audioShelf) {
+      await updateBookshelf(envConfig, AUDIOBOOKS_BOOKSHELF_ID, (shelf) => ({
+        ...shelf,
+        useGlobalGrouping: false,
+        groupBy: value,
+      }));
+      // Stay in the audiobooks' view, at its top.
+      const params = new URLSearchParams(window.location.search);
+      params.delete('group');
+      params.delete('groupBy');
+      params.set('shelf', AUDIOBOOKS_BOOKSHELF_ID);
+      navigateToLibrary(router, `${params.toString()}`);
+      return;
+    }
     await saveSysSettings(envConfig, 'libraryGroupBy', value);
 
     const params = new URLSearchParams(window.location.search);

@@ -108,4 +108,57 @@ class LookupDispatchTest {
             ),
         )
     }
+
+    // KLib Reader: the translation handoff (decideTranslateDispatch).
+    private val translate = LookupHandler("com.google.android.apps.translate", ".TranslateActivity")
+
+    @Test
+    fun translate_onlyBrowsers_isUnavailable() {
+        assertEquals(
+            LookupDispatch.Unavailable,
+            decideTranslateDispatch(listOf(vivoBrowser), browsers, remembered = null),
+        )
+    }
+
+    @Test
+    fun translate_oneApp_launchesIt() {
+        assertEquals(
+            LookupDispatch.DispatchExplicit(translate),
+            decideTranslateDispatch(listOf(vivoBrowser, translate), browsers, remembered = null),
+        )
+    }
+
+    @Test
+    fun translate_severalApps_noBrowser_showsOwnChooser() {
+        // Never the system resolver: its "Always" would also become the dictionary.
+        assertEquals(
+            LookupDispatch.DispatchChooser(emptyList()),
+            decideTranslateDispatch(listOf(eudic, translate), browsers, remembered = null),
+        )
+    }
+
+    @Test
+    fun translate_rememberedApp_launchesIt() {
+        assertEquals(
+            LookupDispatch.DispatchExplicit(translate),
+            decideTranslateDispatch(
+                listOf(vivoBrowser, eudic, translate),
+                browsers,
+                remembered = translate,
+            ),
+        )
+    }
+
+    @Test
+    fun translate_staleMemory_asksAgain() {
+        val stale = LookupHandler("com.removed.translator", ".Main")
+        assertEquals(
+            LookupDispatch.DispatchChooser(listOf(vivoBrowser)),
+            decideTranslateDispatch(
+                listOf(vivoBrowser, eudic, translate),
+                browsers,
+                remembered = stale,
+            ),
+        )
+    }
 }

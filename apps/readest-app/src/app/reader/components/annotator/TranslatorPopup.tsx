@@ -18,6 +18,11 @@ import {
   isTranslatorAvailable,
 } from '@/services/translators';
 import Select from '@/components/Select';
+import {
+  invokeTranslateInApp,
+  isTranslateInAppSupported,
+} from '@/services/dictionaries/systemDictionary';
+import { eventDispatcher } from '@/utils/event';
 
 const notSupportedLangs = [''];
 
@@ -254,15 +259,38 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
                 provider: providers.find((p) => p.name === provider)?.label,
               })}
           </div>
-          <Select
-            value={provider}
-            onChange={handleProviderChange}
-            options={providers.map(({ name: value, label, disabled }) => ({
-              value,
-              label,
-              disabled,
-            }))}
-          />
+          <div className='flex shrink-0 items-center gap-2'>
+            {/* KLib Reader: send the text to a translation app, choosing which. */}
+            {isTranslateInAppSupported() && (
+              <button
+                type='button'
+                className='btn btn-ghost btn-xs whitespace-nowrap font-normal'
+                title={_('Choose a translation app and send the text to it')}
+                onClick={() => {
+                  void invokeTranslateInApp(text, true).then((sent) => {
+                    if (!sent)
+                      eventDispatcher.dispatch('toast', {
+                        type: 'info',
+                        message: _('No translation app found'),
+                        timeout: 2500,
+                      });
+                  });
+                  onDismiss?.();
+                }}
+              >
+                {_('Open in App')}
+              </button>
+            )}
+            <Select
+              value={provider}
+              onChange={handleProviderChange}
+              options={providers.map(({ name: value, label, disabled }) => ({
+                value,
+                label,
+                disabled,
+              }))}
+            />
+          </div>
         </div>
       </Popup>
     </div>

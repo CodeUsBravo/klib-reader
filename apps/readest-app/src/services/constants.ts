@@ -82,8 +82,25 @@ export const SUPPORTED_BOOK_EXTS = [
   // entry point lets them through to that conversion.
   'docx',
   'rtf',
+  // KLib Reader: old Word documents, converted like docx (services/klib/doc.ts).
+  'doc',
+  // KLib Reader: archives of books, and CBR/CB7 comics. Unpacked on import
+  // (services/klib/archives.ts); the reader never opens them directly.
+  'cbr',
+  'rar',
+  'cb7',
+  '7z',
 ];
 export const BOOK_ACCEPT_FORMATS = SUPPORTED_BOOK_EXTS.map((ext) => `.${ext}`).join(', ');
+/**
+ * KLib Reader: audiobook files. They import as audiobooks onto the Audiobooks
+ * shelf (services/klib/audiobooks.ts), so they are kept out of
+ * SUPPORTED_BOOK_EXTS, which OPDS, WebDAV and the web browser read as "books".
+ */
+export const KLIB_AUDIO_EXTS = ['m4b', 'm4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'];
+/** What the library's import, drag and drop and watched folders take: books and audiobooks. */
+export const LIBRARY_IMPORT_EXTS = [...SUPPORTED_BOOK_EXTS, ...KLIB_AUDIO_EXTS];
+export const LIBRARY_IMPORT_ACCEPT = LIBRARY_IMPORT_EXTS.map((ext) => `.${ext}`).join(', ');
 export const BOOK_UNGROUPED_NAME = '';
 export const BOOK_UNGROUPED_ID = '';
 

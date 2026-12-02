@@ -144,9 +144,9 @@ describe('useAndroidPickedBooks with a mixed selection', () => {
   test('hands over the books and the names of the files it dropped', async () => {
     const onPickedBooks = vi.fn();
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch').mockResolvedValue();
-    // .doc stays unsupported; .docx converts to EPUB on import and is accepted.
+    // .odt stays unsupported (KLib Reader converts .doc and .docx to EPUB).
     basenameMock.mockImplementation(async (path: string) =>
-      path.endsWith('/1') ? 'novel.epub' : 'resume.doc',
+      path.endsWith('/1') ? 'novel.epub' : 'resume.odt',
     );
     renderHook(() => useAndroidPickedBooks(makeAppService(true), onPickedBooks));
 
@@ -157,7 +157,7 @@ describe('useAndroidPickedBooks with a mixed selection', () => {
     expect(onPickedBooks.mock.calls[0]![0]).toEqual([
       expect.objectContaining({ name: 'novel.epub' }),
     ]);
-    expect(onPickedBooks.mock.calls[0]![1]).toEqual(['resume.doc']);
+    expect(onPickedBooks.mock.calls[0]![1]).toEqual(['resume.odt']);
     expect(dispatchSpy).not.toHaveBeenCalled();
     dispatchSpy.mockRestore();
   });

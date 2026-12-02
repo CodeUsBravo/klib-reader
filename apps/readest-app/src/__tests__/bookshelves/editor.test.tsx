@@ -510,6 +510,8 @@ describe('bookshelf editor', () => {
       'Tags',
       'Subjects',
       'Status',
+      // KLib Reader: books read in place, by folder.
+      'Folders',
     ]);
     fireEvent.change(groupBy, { target: { value: 'author' } });
     fireEvent.click(inherit);

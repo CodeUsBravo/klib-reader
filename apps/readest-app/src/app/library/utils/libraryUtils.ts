@@ -26,6 +26,7 @@ import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
+import { getBookFolders, nameFolderGroups } from './klibFolders';
 
 // Only these pick which view is shown; sort, view and search update it in place.
 const NAVIGATION_PARAMS = ['group', 'shelf', 'groupBy'];
@@ -846,6 +847,11 @@ export const createBookGroups = (
   if (groupBy === LibraryGroupByType.Subject) {
     return createValueGroups(activeBooks, 'subject', getBookSubjects);
   }
+  if (groupBy === LibraryGroupByType.Folder) {
+    // KLib Reader: only folders; books copied into the library have none.
+    const groups = createValueGroups(activeBooks, 'folder', (book) => getBookFolders(book));
+    return nameFolderGroups(groups.filter((item): item is BooksGroup => 'books' in item));
+  }
   if (groupBy === LibraryGroupByType.Status) {
     return createValueGroups(
       activeBooks,
@@ -954,7 +960,7 @@ const createAuthorGroups = (books: Book[]): (Book | BooksGroup)[] => {
 
 const createValueGroups = (
   books: Book[],
-  namespace: 'tag' | 'subject' | 'status',
+  namespace: 'tag' | 'subject' | 'status' | 'folder',
   getValues: (book: Book) => string[],
   /**
    * Maps an internal value to a translation *key*. Supply this only for

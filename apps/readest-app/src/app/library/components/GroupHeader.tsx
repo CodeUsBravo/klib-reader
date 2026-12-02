@@ -58,6 +58,8 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized
         return _('Subject');
       case LibraryGroupByType.Status:
         return _('Status');
+      case LibraryGroupByType.Folder:
+        return _('Folder');
       default:
         return _('Group');
     }

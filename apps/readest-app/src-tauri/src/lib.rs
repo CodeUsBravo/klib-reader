@@ -209,8 +209,35 @@ fn allow_paths_in_scopes<R: tauri::Runtime>(
     {
         // Android picker already routes through register_select_directory_callback
         // for directories; files go through SAF / content-URIs and don't use
-        // asset_protocol_scope. Nothing to do here.
+        // asset_protocol_scope.
+        //
+        // KLib Reader: folders in shared storage that KLib opens by their path
+        // (Downloads, the Folder Manager) are not picked, so they are allowed
+        // here. Android itself is the gate there: without All Files Access the
+        // app can't read them, whatever Tauri's scope says. Nothing outside
+        // shared storage is widened.
+        for raw in _paths {
+            if !is_android_shared_storage(&raw) {
+                log::warn!("allow_paths_in_scopes refused (not shared storage): {raw:?}");
+                continue;
+            }
+            let path = PathBuf::from(&raw);
+            if _is_directory {
+                allow_dir_in_scopes(&_app, &path);
+            } else {
+                allow_file_in_scopes(&_app, vec![path]);
+            }
+        }
     }
+}
+
+/// KLib Reader: a path in Android's shared storage (the phone's own storage
+/// or an SD card), with no `..` to climb out of it.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn is_android_shared_storage(path: &str) -> bool {
+    let in_storage =
+        path.starts_with("/storage/") || path == "/sdcard" || path.starts_with("/sdcard/");
+    in_storage && !path.split('/').any(|part| part == "..")
 }
 
 #[cfg(desktop)]
@@ -1184,7 +1211,27 @@ pub fn run() {
 
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{compute_updater_disabled, default_window_size, DEFAULT_WINDOW_SIZE};
+    use super::{
+        compute_updater_disabled, default_window_size, is_android_shared_storage,
+        DEFAULT_WINDOW_SIZE,
+    };
+
+    // KLib Reader: which folders the Android app may open by their path.
+    #[test]
+    fn android_shared_storage_only() {
+        assert!(is_android_shared_storage("/storage/emulated/0"));
+        assert!(is_android_shared_storage(
+            "/storage/emulated/0/Download/book.epub"
+        ));
+        assert!(is_android_shared_storage("/storage/1234-ABCD/Books"));
+        assert!(is_android_shared_storage("/sdcard/Books"));
+        assert!(!is_android_shared_storage(
+            "/data/data/io.github.codeusbravo.klibreader"
+        ));
+        assert!(!is_android_shared_storage("/storage/emulated/0/../../data"));
+        assert!(!is_android_shared_storage("/storageX/a"));
+        assert!(!is_android_shared_storage(""));
+    }
 
     #[test]
     fn monitor_with_room_keeps_the_shipped_default() {

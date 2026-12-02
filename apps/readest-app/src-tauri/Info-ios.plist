@@ -77,7 +77,7 @@
         <string>com.googleusercontent.apps.gdrive-oauth</string>
         <key>CFBundleURLSchemes</key>
         <array>
-          <string>com.googleusercontent.apps.209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq</string>
+          <string>com.googleusercontent.apps.830044188656-d6hrnvddruiaco9cjce8u1glqu7su56q</string>
         </array>
       </dict>
       <!-- OneDrive OAuth redirect. The ASWebAuthenticationSession matches on

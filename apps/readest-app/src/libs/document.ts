@@ -182,6 +182,9 @@ export const EXTS: Record<BookFormat, string> = {
   // Same for OPDS audio: the tracks are fetched from the catalog, never stored.
   OPDSAUDIO: 'opdsaudio',
   BOOKORBIT: 'bookorbit',
+  // KLib Reader: an audiobook on the device keeps its audio files in
+  // book.klibAudio (services/klib/audiobooks.ts), never one file named by this.
+  AUDIO: 'audio',
 };
 
 export const MIMETYPES: Record<BookFormat, string[]> = {
@@ -202,6 +205,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   // never by looking a BookFormat up here.
   OPDSAUDIO: [],
   BOOKORBIT: [],
+  // KLib Reader: audio files are recognised by extension (services/klib/audiobooks.ts).
+  AUDIO: [],
 };
 
 export interface DocumentLoaderOptions {
@@ -221,6 +226,8 @@ export interface DocumentLoaderOptions {
    * each again as it loads, which `onFound` hears of. Only the reader asks.
    */
   widePages?: WidePagesOptions;
+  /** KLib Reader: how to show a PDF (services/klib/pdfCrop.ts). Only the reader asks. */
+  klibPdf?: import('@/services/klib/pdfCrop').KLibPdfOpenOptions;
 }
 
 type PDFJSGlobal = {
@@ -321,11 +328,13 @@ export class DocumentLoader {
   private file: File;
   private nativeFilePath?: string;
   private widePages?: WidePagesOptions;
+  private klibPdf?: DocumentLoaderOptions['klibPdf'];
 
   constructor(file: File, options: DocumentLoaderOptions = {}) {
     this.file = file;
     this.nativeFilePath = options.nativeFilePath;
     this.widePages = options.widePages;
+    this.klibPdf = options.klibPdf;
   }
 
   private async isZip(): Promise<boolean> {
@@ -686,8 +695,20 @@ export class DocumentLoader {
         }
       } else if (await this.isPDF()) {
         await configurePDFWorker();
+        // KLib Reader: keep the pdf.js document, to crop the pages' margins.
+        await import('@pdfjs/pdf.min.mjs');
+        const klibCrop = await import('@/services/klib/pdfCrop');
+        klibCrop.watchKLibPdfDocuments();
+        if (this.klibPdf) klibCrop.prepareKLibPdfOpen(this.file.size, this.klibPdf);
         const { makePDF } = await import('foliate-js/pdf.js');
         book = await makePDF(this.file);
+        const pdf = await klibCrop.takeKLibPdfDocument(this.file.size);
+        if (pdf) {
+          klibCrop.attachKLibPdfCrop(book, pdf);
+          const { getKLibSplitPlan, setKLibSplitPlan } = await import('@/services/klib/pdfSplit');
+          const plan = getKLibSplitPlan(pdf);
+          if (plan) setKLibSplitPlan(book, plan);
+        }
         format = 'PDF';
       } else if (await (await import('foliate-js/mobi.js')).isMOBI(this.file)) {
         const fflate = await import('foliate-js/vendor/fflate.js');

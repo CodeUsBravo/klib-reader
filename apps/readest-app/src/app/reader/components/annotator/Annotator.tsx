@@ -29,7 +29,9 @@ import { useVocabularyStore } from '@/store/vocabularyStore';
 import { isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
 import {
   invokeSystemDictionary,
+  invokeTranslateInApp,
   isSystemDictionarySupported,
+  isTranslateInAppSupported,
 } from '@/services/dictionaries/systemDictionary';
 import { buildSelectionContext } from '@/services/dictionaries/contextDictionary';
 import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
@@ -2294,6 +2296,22 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     setShowDeepLPopup(true);
   };
 
+  // KLib Reader: hand the selection to a translation app on Android (Google
+  // Translate and the like); elsewhere, translate here as before.
+  const handleTranslateInApp = () => {
+    if (!selection?.text) return;
+    if (!isTranslateInAppSupported()) return handleTranslation();
+    void invokeTranslateInApp(selection.text).then((sent) => {
+      if (!sent)
+        eventDispatcher.dispatch('toast', {
+          type: 'info',
+          message: _('No translation app found'),
+          timeout: 2500,
+        });
+    });
+    handleDismissPopupAndSelection();
+  };
+
   // `oneTime` is required rather than defaulted: it decides whether this reads
   // the selection and stops or starts an open-ended session from it, and every
   // entry point here means the former. Defaulting it silently turned Ctrl/Cmd+R
@@ -3008,6 +3026,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         };
       case 'translate':
         return { tooltipText: _(label), Icon, onClick: handleTranslation };
+      case 'translateapp':
+        return { tooltipText: _(label), Icon, onClick: handleTranslateInApp };
       case 'tts':
         return {
           tooltipText: _(label),

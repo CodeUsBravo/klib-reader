@@ -56,5 +56,6 @@ export const KLIB_DEMO_BOOKS_ENABLED = false;
  * Neither is a secret: they ship inside the app. While one is empty, Google Drive
  * is hidden on that platform. Readest's own clients are never used.
  */
-export const KLIB_GOOGLE_CLIENT_ID = '';
+export const KLIB_GOOGLE_CLIENT_ID =
+  '830044188656-d6hrnvddruiaco9cjce8u1glqu7su56q.apps.googleusercontent.com';
 export const KLIB_GOOGLE_WEB_CLIENT_ID = '';

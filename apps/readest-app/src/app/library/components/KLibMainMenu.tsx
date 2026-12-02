@@ -3,11 +3,13 @@
 /**
  * KLib Reader main menu (UI design A), following ReadEra's main menu:
  *
- *   Books & Documents
+ *   Books & Documents · Audiobooks           (audiobooks are a library of their own:
+ *                                            the Audiobooks shelf, services/klib/audiobooks.ts)
  *   Favorites · To read · Have read          (reading lists; Favorites and To read hold
  *                                            only books the reader adds, see klibLists.ts)
  *   Collections · Authors · Series
- *   Downloads · Folders                      (device files)
+ *   Downloads · Folders · Folder Manager     (device files; the manager browses
+ *                                            and manages them, components/klib/FolderManager)
  *   Quotes · Dictionary
  *   Settings
  *
@@ -17,8 +19,10 @@
  *
  * Sections reuse views Readest already has (reading-status groups, the
  * library's group-by modes, the vocabulary list); Quotes opens KLib's all-notes
- * page (components/klib/QuotesDialog). Sections whose feature is not built yet
- * show as "Soon" so the menu keeps ReadEra's structure.
+ * page (components/klib/QuotesDialog). Downloads and Folders show the books
+ * KLib reads in place, by folder (utils/klibFolders.ts); the first visit
+ * offers to find books there. They need the app: the web version cannot read
+ * the device's folders.
  */
 import clsx from 'clsx';
 import Image from 'next/image';
@@ -31,8 +35,10 @@ import {
   PiBookmarkSimple,
   PiCheckCircle,
   PiDownloadSimple,
+  PiFolderOpen,
   PiFolderSimple,
   PiGear,
+  PiHeadphones,
   PiList,
   PiListNumbers,
   PiQuotes,
@@ -49,9 +55,26 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
 import { setQuotesDialogVisible } from '@/components/klib/QuotesDialog';
+import { useKLibFolderManager } from '@/store/klibFolderManagerStore';
 import { md5Fingerprint } from '@/utils/md5';
 import { navigateToLibrary } from '@/utils/nav';
+import { isAudiobook } from '@/utils/audiobook';
+import { AUDIOBOOKS_BOOKSHELF_ID } from '@/services/bookshelves/definitions';
 import { isInKLibList, klibListGroupId, klibListParams } from '../utils/klibLists';
+import {
+  getBookFolders,
+  klibFolderGroupId,
+  klibFolderParams,
+  normalizeFolder,
+} from '../utils/klibFolders';
+
+/** What the library page lends the menu for Downloads and Folders. */
+export interface KLibFolderActions {
+  /** The device's Downloads folder; null where folders cannot be read. */
+  downloadsFolder: string | null;
+  /** Opens the folder import with "read in place" and "auto-import" ticked. */
+  findBooksInFolder: (folder?: string) => void;
+}
 
 interface KLibMenuState {
   isOpen: boolean;
@@ -81,15 +104,29 @@ interface MenuEntry {
   onSelect?: () => void;
   /** Not built yet: shown greyed out with a "Soon" label. */
   soon?: boolean;
+  /** Needs the app (folders can't be read on the web): greyed out. */
+  appOnly?: boolean;
 }
 
-const useMenuGroups = (): MenuEntry[][] => {
+const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
   const _ = useTranslation();
+  const router = useRouter();
   const { library } = useLibraryStore();
-  const { setSettingsDialogOpen } = useSettingsStore();
+  const { settings, setSettingsDialogOpen } = useSettingsStore();
+  const watched = settings.autoImportFolders;
 
   return useMemo(() => {
-    const books = library.filter((book) => !book.deletedAt);
+    const all = library.filter((book) => !book.deletedAt);
+    const books = all.filter((book) => !isAudiobook(book));
+    const audiobooks = all.length - books.length;
+    const downloads = folderActions?.downloadsFolder ?? null;
+    const watchedFolders = (watched ?? []).map(normalizeFolder);
+    const folderOf = new Map(books.map((book) => [book, getBookFolders(book, watchedFolders)]));
+    const folders = new Set([...folderOf.values()].flat());
+    const downloadsKey = downloads ? normalizeFolder(downloads) : '';
+    const downloadsCount = downloads
+      ? books.filter((book) => folderOf.get(book)?.includes(downloadsKey)).length
+      : 0;
     const countStatus = (status: StatusValue) =>
       books.filter((book) => statusOf(book) === status).length;
     return [
@@ -100,6 +137,13 @@ const useMenuGroups = (): MenuEntry[][] => {
           Icon: PiBooks,
           params: '',
           count: books.length,
+        },
+        {
+          id: 'audiobooks',
+          label: _('Audiobooks'),
+          Icon: PiHeadphones,
+          params: `shelf=${AUDIOBOOKS_BOOKSHELF_ID}`,
+          count: audiobooks,
         },
       ],
       [
@@ -131,8 +175,43 @@ const useMenuGroups = (): MenuEntry[][] => {
         { id: 'series', label: _('Series'), Icon: PiListNumbers, params: 'groupBy=series' },
       ],
       [
-        { id: 'downloads', label: _('Downloads'), Icon: PiDownloadSimple, soon: true },
-        { id: 'folders', label: _('Folders'), Icon: PiFolderSimple, soon: true },
+        {
+          id: 'downloads',
+          label: _('Downloads'),
+          Icon: PiDownloadSimple,
+          appOnly: !downloads,
+          count: downloads ? downloadsCount : undefined,
+          onSelect: () => {
+            if (!downloads || !folderActions) return;
+            // Watched already: show its books; otherwise offer to find them.
+            if (watchedFolders.includes(downloadsKey)) {
+              navigateToLibrary(router, klibFolderParams(downloads));
+            } else {
+              folderActions.findBooksInFolder(downloads);
+            }
+          },
+        },
+        {
+          id: 'folders',
+          label: _('Folders'),
+          Icon: PiFolderSimple,
+          appOnly: !folderActions?.downloadsFolder,
+          count: folderActions?.downloadsFolder ? folders.size : undefined,
+          onSelect: () => {
+            if (!folderActions) return;
+            if (folders.size > 0) navigateToLibrary(router, 'groupBy=folder');
+            else folderActions.findBooksInFolder();
+          },
+        },
+        {
+          id: 'folderManager',
+          label: _('Folder Manager'),
+          Icon: PiFolderOpen,
+          appOnly: !folderActions?.downloadsFolder,
+          onSelect: () => {
+            if (folderActions?.downloadsFolder) useKLibFolderManager.getState().open();
+          },
+        },
       ],
       [
         {
@@ -157,14 +236,19 @@ const useMenuGroups = (): MenuEntry[][] => {
         },
       ],
     ];
-  }, [_, library, setSettingsDialogOpen]);
+  }, [_, router, library, watched, folderActions, setSettingsDialogOpen]);
 };
 
 /** Which entry the current address shows, so it can be highlighted. */
-const useActiveId = (): string => {
+const useActiveId = (downloadsFolder: string | null = null): string => {
   const searchParams = useSearchParams();
   const groupBy = searchParams?.get('groupBy') || '';
   const group = searchParams?.get('group') || '';
+  if (searchParams?.get('shelf') === AUDIOBOOKS_BOOKSHELF_ID) return group ? '' : 'audiobooks';
+  if (groupBy === 'folder') {
+    if (!group) return 'folders';
+    return downloadsFolder && group === klibFolderGroupId(downloadsFolder) ? 'downloads' : '';
+  }
   if (groupBy === 'status') {
     return group === md5Fingerprint('status:finished') ? 'finished' : '';
   }
@@ -177,11 +261,14 @@ const useActiveId = (): string => {
   return group ? '' : 'all';
 };
 
-const MenuSections: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
+const MenuSections: React.FC<{ onNavigate?: () => void; folderActions?: KLibFolderActions }> = ({
+  onNavigate,
+  folderActions,
+}) => {
   const _ = useTranslation();
   const router = useRouter();
-  const groups = useMenuGroups();
-  const activeId = useActiveId();
+  const groups = useMenuGroups(folderActions);
+  const activeId = useActiveId(folderActions?.downloadsFolder);
 
   const select = (entry: MenuEntry) => {
     if (entry.onSelect) entry.onSelect();
@@ -201,7 +288,7 @@ const MenuSections: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => 
             // An empty reading list has no group to open, so it waits for books.
             const empty =
               !!entry.params && /^groupBy=(status|tag)&/.test(entry.params) && entry.count === 0;
-            const disabled = empty || !!entry.soon;
+            const disabled = empty || !!entry.soon || !!entry.appOnly;
             return (
               <li key={entry.id} className='px-2'>
                 <button
@@ -222,9 +309,9 @@ const MenuSections: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => 
                 >
                   <entry.Icon aria-hidden='true' className='h-5 w-5 shrink-0' />
                   <span className='flex-1 truncate'>{entry.label}</span>
-                  {entry.soon ? (
+                  {entry.soon || entry.appOnly ? (
                     <span className='border-base-content/20 rounded-full border px-2 text-[10px] uppercase tracking-wide'>
-                      {_('Soon')}
+                      {entry.soon ? _('Soon') : _('In the app')}
                     </span>
                   ) : (
                     entry.count !== undefined && (
@@ -246,7 +333,7 @@ const MenuSections: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => 
 const MenuHeader: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
   const _ = useTranslation();
   const { library } = useLibraryStore();
-  const count = library.filter((book) => !book.deletedAt).length;
+  const count = library.filter((book) => !book.deletedAt && !isAudiobook(book)).length;
   return (
     <div className='flex items-center gap-3 px-5 py-5'>
       <Image src='/icon.png' alt='' width={40} height={40} className='h-10 w-10' />
@@ -286,20 +373,22 @@ export const KLibMenuButton: React.FC = () => {
 };
 
 /** Always-visible sidebar on wide screens. */
-export const KLibSidebar: React.FC = () => {
+export const KLibSidebar: React.FC<{ folderActions?: KLibFolderActions }> = ({ folderActions }) => {
   const _ = useTranslation();
   return (
     <nav
       aria-label={_('Main menu')}
       className='bg-base-100 border-base-300 hidden w-60 shrink-0 flex-col overflow-y-auto border-e lg:flex'
     >
-      <MenuSections />
+      <MenuSections folderActions={folderActions} />
     </nav>
   );
 };
 
 /** Slide-in drawer on phones and narrow windows. */
-export const KLibMenuDrawer: React.FC = () => {
+export const KLibMenuDrawer: React.FC<{ folderActions?: KLibFolderActions }> = ({
+  folderActions,
+}) => {
   const _ = useTranslation();
   const { isOpen, setOpen } = useKLibMenuStore();
 
@@ -329,7 +418,7 @@ export const KLibMenuDrawer: React.FC = () => {
         <div style={{ paddingTop: 'env(safe-area-inset-top)' }} className='klib-menu-header-wrap'>
           <MenuHeader onClose={() => setOpen(false)} />
         </div>
-        <MenuSections onNavigate={() => setOpen(false)} />
+        <MenuSections onNavigate={() => setOpen(false)} folderActions={folderActions} />
       </nav>
     </div>
   );

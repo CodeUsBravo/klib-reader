@@ -5,6 +5,7 @@ import { MdFolderOpen } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { getFilename } from '@/utils/path';
+import { KLIB_AUDIO_EXTS } from '@/services/constants';
 import Dialog from '@/components/Dialog';
 import BoxedList from '@/components/settings/primitives/BoxedList';
 import NavigationRow from '@/components/settings/primitives/NavigationRow';
@@ -35,6 +36,12 @@ export const DEFAULT_FORMAT_GROUPS: FormatGroup[] = [
   { id: 'cbz', label: 'CBZ/ZIP', exts: ['cbz', 'zip'] },
   { id: 'txt', label: 'TXT/MD', exts: ['txt', 'md'] },
   { id: 'html', label: 'HTML', exts: ['html', 'htm', 'mhtml', 'mht'] },
+  // KLib Reader: Word and RTF (converted), CBR/CB7 comics and archives of
+  // books (unpacked), audiobooks (services/klib/audiobooks.ts).
+  { id: 'word', label: 'DOC/DOCX/RTF', exts: ['doc', 'docx', 'rtf'] },
+  { id: 'cbr', label: 'CBR/CB7', exts: ['cbr', 'cb7'] },
+  { id: 'archives', label: 'RAR/7Z', exts: ['rar', '7z'] },
+  { id: 'audio', label: 'M4B/MP3 audio', exts: KLIB_AUDIO_EXTS },
 ];
 
 export interface ImportFromFolderResult {
@@ -152,11 +159,17 @@ interface ImportFromFolderDialogProps {
    * the dialog itself shouldn't reach into platform code.
    */
   onPickDirectory: () => Promise<string | undefined>;
+  /**
+   * KLib Reader: false in the web version, which can't read books from a
+   * folder later: the read-in-place and auto-import choices are hidden there.
+   */
+  canReadInPlace?: boolean;
   onCancel: () => void;
   onConfirm: (result: ImportFromFolderResult) => void;
 }
 
-const DEFAULT_SELECTED_GROUP_IDS = ['epub', 'pdf'];
+// KLib Reader: a folder comes in whole, every format KLib reads (user, 2026-12-02).
+const DEFAULT_SELECTED_GROUP_IDS = DEFAULT_FORMAT_GROUPS.map((group) => group.id);
 /** Shared by the import form and the watched-folders sub-page. */
 const DIALOG_BOX_CLASS = 'sm:min-w-[480px] sm:max-w-[480px] sm:h-auto sm:max-h-[90%]';
 const DEFAULT_MIN_SIZE_KB = 20;
@@ -184,6 +197,7 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
   onUnwatchFolder,
   onSetWatchedFolderFlatten,
   onPickDirectory,
+  canReadInPlace = true,
   onCancel,
   onConfirm,
 }) => {
@@ -232,7 +246,8 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
   const [view, setView] = useState<'import' | 'watched'>('import');
 
   const isRegisteredRoot = !!directory && (isRegisteredExternalRoot?.(directory) ?? false);
-  const readInPlace = readInPlaceChoice ?? (isRegisteredRoot || initialReadInPlace);
+  const readInPlace =
+    canReadInPlace && (readInPlaceChoice ?? (isRegisteredRoot || initialReadInPlace));
   const effectiveAutoImport = readInPlace && autoImport;
 
   /** Same normalization the caller matches watched roots with. */
@@ -468,54 +483,56 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
             unregisters it on OK. See `runFolderImport` and
             `shouldImportInPlace` in ingestService for the downstream
             effects (cloud sync, symmetric local delete). */}
-        <div className='flex flex-col gap-1.5'>
-          <label
-            className={clsx(
-              'flex items-start gap-2 rounded-md px-1 py-1 text-sm',
-              'cursor-pointer hover:bg-base-200/50',
-            )}
-          >
-            <input
-              type='checkbox'
-              className='checkbox checkbox-sm mt-0.5'
-              checked={readInPlace}
-              onChange={(e) => setReadInPlaceChoice(e.target.checked)}
-            />
-            <span className='select-none'>
-              <span className='block'>{_('Read books in place')}</span>
-              <span className='text-base-content/60 block text-xs'>
-                {isRegisteredRoot
-                  ? _(
-                      'This folder is an external library. Uncheck to stop reading its books in place; future imports will copy books into the library.',
-                    )
-                  : _(
-                      'Read books from their original folders instead of copying them into the library. Saves disk space; cloud auto-upload still works if enabled.',
-                    )}
-              </span>
-            </span>
-          </label>
-          {/* Auto-import sub-option. Only shown when the folder is read in
-              place — auto-import re-scans and reads books straight from the
-              folder, so it has no meaning for copied imports. */}
-          {readInPlace && (
-            <label className='ms-6 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-sm hover:bg-base-200/50'>
+        {canReadInPlace && (
+          <div className='flex flex-col gap-1.5'>
+            <label
+              className={clsx(
+                'flex items-start gap-2 rounded-md px-1 py-1 text-sm',
+                'cursor-pointer hover:bg-base-200/50',
+              )}
+            >
               <input
                 type='checkbox'
                 className='checkbox checkbox-sm mt-0.5'
-                checked={autoImport}
-                onChange={(e) => setAutoImport(e.target.checked)}
+                checked={readInPlace}
+                onChange={(e) => setReadInPlaceChoice(e.target.checked)}
               />
               <span className='select-none'>
-                <span className='block'>{_('Auto-import new books from this folder')}</span>
+                <span className='block'>{_('Read books in place')}</span>
                 <span className='text-base-content/60 block text-xs'>
-                  {_(
-                    'When new books are added to this folder, import them automatically the next time Readest opens or returns to the foreground.',
-                  )}
+                  {isRegisteredRoot
+                    ? _(
+                        'This folder is an external library. Uncheck to stop reading its books in place; future imports will copy books into the library.',
+                      )
+                    : _(
+                        'Read books from their original folders instead of copying them into the library. Saves disk space; cloud auto-upload still works if enabled.',
+                      )}
                 </span>
               </span>
             </label>
-          )}
-        </div>
+            {/* Auto-import sub-option. Only shown when the folder is read in
+              place — auto-import re-scans and reads books straight from the
+              folder, so it has no meaning for copied imports. */}
+            {readInPlace && (
+              <label className='ms-6 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-sm hover:bg-base-200/50'>
+                <input
+                  type='checkbox'
+                  className='checkbox checkbox-sm mt-0.5'
+                  checked={autoImport}
+                  onChange={(e) => setAutoImport(e.target.checked)}
+                />
+                <span className='select-none'>
+                  <span className='block'>{_('Auto-import new books from this folder')}</span>
+                  <span className='text-base-content/60 block text-xs'>
+                    {_(
+                      'When new books are added to this folder, import them automatically the next time Readest opens or returns to the foreground.',
+                    )}
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+        )}
 
         {/* Folder-structure mode — radios let the user choose between
             mirroring subfolders as nested library groups (legacy) or
@@ -566,7 +583,7 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
 
         {/* Entry point to the watched-folders sub-page. Hidden until at least
             one folder is watched — there is nothing to manage before that. */}
-        {watchedFolders.length > 0 && (
+        {canReadInPlace && watchedFolders.length > 0 && (
           <BoxedList>
             <NavigationRow
               title={_('Watched Folders')}

@@ -40,6 +40,12 @@ export interface IngestFileOptions {
   /** Transient import (not stored long-term) — never uploaded. */
   transient?: boolean;
   /**
+   * KLib Reader: a file the reader picked, dropped or found in a folder, to be
+   * read where it is whenever it has a real path, not only under a registered
+   * library folder (settings.klibReadInPlace).
+   */
+  klibInPlace?: boolean;
+  /**
    * Opt out of automatic in-place import even when the source file lives under
    * the user's custom root directory. Forces the legacy behavior of copying
    * the file into Books/<hash>/. Defaults to false.
@@ -78,16 +84,18 @@ export interface IngestFileOptions {
  * requires async I/O and a cross-platform `realpath` capability on
  * `FileSystem`, which is out of scope for this change.
  */
-function shouldImportInPlace(
+export function shouldImportInPlace(
   file: File | string,
   opts: Pick<IngestFileOptions, 'transient' | 'forceCopy'>,
   inPlaceRoots: string[],
   osPlatform: OsPlatform,
   appBooksPrefix: string | null,
+  /** KLib Reader: any real path outside KLib's own books is read in place. */
+  anyPath = false,
 ): boolean {
   if (opts.transient || opts.forceCopy) return false;
   if (typeof file !== 'string') return false;
-  if (inPlaceRoots.length === 0) return false;
+  if (inPlaceRoots.length === 0 && !anyPath) return false;
 
   // Absolute path check that works for POSIX and Windows without pulling in
   // node:path (this code also runs in the renderer on web/mobile builds).
@@ -128,6 +136,7 @@ function shouldImportInPlace(
       return false;
     }
   }
+  if (anyPath) return true;
 
   for (const raw of inPlaceRoots) {
     if (!raw) continue;
@@ -163,6 +172,7 @@ export async function ingestFile(
     inPlaceRoots,
     appService.osPlatform,
     appBooksPrefix ?? null,
+    !!opts.klibInPlace && settings.klibReadInPlace !== false,
   );
 
   // In-place re-import fast path. When the source file lives under one of

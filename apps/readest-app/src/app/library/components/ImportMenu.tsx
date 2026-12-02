@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { MdContentPaste, MdLanguage, MdMenuBook, MdRssFeed } from 'react-icons/md';
 import { LuLibrary } from 'react-icons/lu';
 import { IoFileTray } from 'react-icons/io5';
+import { PiArrowSquareIn } from 'react-icons/pi';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import MenuItem from '@/components/MenuItem';
@@ -17,6 +18,8 @@ export interface ImportMenuProps {
   onImportBookFromNovelUrl?: () => void;
   onOpenCatalogManager: () => void;
   onOpenFeeds: () => void;
+  /** KLib Reader: the whole library's lists, notes and positions from a ReadEra backup. */
+  onImportReadEraBackup?: () => void;
 }
 
 const ImportMenu: React.FC<ImportMenuProps> = ({
@@ -29,6 +32,7 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
   onImportBookFromNovelUrl,
   onOpenCatalogManager,
   onOpenFeeds,
+  onImportReadEraBackup,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -63,6 +67,11 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
     setIsDropdownOpen?.(false);
   };
 
+  const handleImportReadEraBackup = () => {
+    onImportReadEraBackup?.();
+    setIsDropdownOpen?.(false);
+  };
+
   const handleOpenFeeds = () => {
     onOpenFeeds();
     setIsDropdownOpen?.(false);
@@ -93,6 +102,13 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
           label={_('From Pasted Text')}
           Icon={<MdContentPaste className='h-5 w-5' />}
           onClick={handleImportPastedText}
+        />
+      )}
+      {onImportReadEraBackup && (
+        <MenuItem
+          label={_('From ReadEra Backup')}
+          Icon={<PiArrowSquareIn className='h-5 w-5' />}
+          onClick={handleImportReadEraBackup}
         />
       )}
       <hr aria-hidden='true' className='border-base-200 my-1' />

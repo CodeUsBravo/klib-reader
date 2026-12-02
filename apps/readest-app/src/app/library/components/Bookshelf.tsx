@@ -65,7 +65,11 @@ import {
 } from '@/services/bookshelves/ordering';
 import { presentBookshelf } from '@/services/bookshelves/presentation';
 import type { BookshelfDefinition } from '@/types/bookshelf';
-import { resolveBookshelfLayout } from '@/services/bookshelves/definitions';
+import {
+  AUDIOBOOKS_BOOKSHELF_ID,
+  resolveBookshelfLayout,
+} from '@/services/bookshelves/definitions';
+import { isAudiobook } from '@/utils/audiobook';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
 import { getLocalBookFilename } from '@/utils/book';
@@ -306,10 +310,16 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     [libraryBooks, absServers, settings.absServers],
   );
 
+  // KLib Reader: audiobooks are a library of their own (KLib menu, Audiobooks:
+  // shelf=audiobooks). That view shows only the Audiobooks shelf and searches
+  // only audiobooks; the books' view leaves them out.
+  const klibAudioView = shelfId === AUDIOBOOKS_BOOKSHELF_ID;
   const filteredBooks = useMemo(() => {
     const bookFilter = createBookFilter(queryTerm);
-    return queryTerm ? visibleBooks.filter((book) => bookFilter(book)) : visibleBooks;
-  }, [visibleBooks, queryTerm]);
+    return queryTerm
+      ? visibleBooks.filter((book) => bookFilter(book) && isAudiobook(book) === klibAudioView)
+      : visibleBooks;
+  }, [visibleBooks, queryTerm, klibAudioView]);
 
   const manualGroupName = groupBy === LibraryGroupByType.Group ? getGroupName(groupId) : undefined;
   const pageDurations = useMedianPageDurationsSecs(libraryBooks, showTimeRemaining);
@@ -378,12 +388,24 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               excluded: 0,
             },
           ]
-        : results.filter((r) => !groupId || r.definition.id === activeShelfId)
+        : results.filter((r) =>
+            groupId
+              ? r.definition.id === activeShelfId
+              : klibAudioView
+                ? r.definition.id === AUDIOBOOKS_BOOKSHELF_ID
+                : r.definition.id !== AUDIOBOOKS_BOOKSHELF_ID,
+          )
     )
       .map((result) => {
         const definition: BookshelfDefinition = {
           ...result.definition,
-          layout: resolveBookshelfLayout(result.definition, viewMode),
+          // The audiobooks' own view is a whole page, not a carousel.
+          layout:
+            klibAudioView && !groupId
+              ? viewMode === 'list'
+                ? 'list'
+                : 'grid'
+              : resolveBookshelfLayout(result.definition, viewMode),
         };
         // Legacy group links have no shelf and use their URL/global grouping.
         if (groupId) {
@@ -412,6 +434,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     defaultShelf,
     viewMode,
     groupId,
+    klibAudioView,
     activeShelfId,
     unscopedGroup,
     visibleBooks,
@@ -454,7 +477,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       parentAfterMove.current = null;
       updateUrlParams({
         group: parent ? md5Fingerprint(parent) : null,
-        shelf: parent ? shelfId : null,
+        shelf: parent || klibAudioView ? shelfId : null,
       });
     }
   }, [
@@ -466,6 +489,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     updateUrlParams,
     manualGroupName,
     shelfId,
+    klibAudioView,
   ]);
 
   useEffect(() => {

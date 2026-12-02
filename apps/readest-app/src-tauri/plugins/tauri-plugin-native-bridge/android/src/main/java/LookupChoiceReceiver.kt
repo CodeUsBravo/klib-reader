@@ -10,6 +10,10 @@ import android.os.Build
 internal const val LOOKUP_PREFS_NAME = "readest_lookup_dictionary_v1"
 internal const val LOOKUP_PREF_PACKAGE = "package"
 internal const val LOOKUP_PREF_CLASS = "class"
+// KLib Reader: the translation app is remembered under its own keys.
+internal const val LOOKUP_PREF_TRANSLATE_PACKAGE = "translate_package"
+internal const val LOOKUP_PREF_TRANSLATE_CLASS = "translate_class"
+internal const val EXTRA_LOOKUP_TRANSLATE = "klib_lookup_translate"
 
 /**
  * Receives the `EXTRA_CHOSEN_COMPONENT` callback fired by the
@@ -29,10 +33,17 @@ class LookupChoiceReceiver : BroadcastReceiver() {
             intent.getParcelableExtra(Intent.EXTRA_CHOSEN_COMPONENT) as? ComponentName
         } ?: return
 
+        val translate = intent.getBooleanExtra(EXTRA_LOOKUP_TRANSLATE, false)
         context.getSharedPreferences(LOOKUP_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(LOOKUP_PREF_PACKAGE, chosen.packageName)
-            .putString(LOOKUP_PREF_CLASS, chosen.className)
+            .putString(
+                if (translate) LOOKUP_PREF_TRANSLATE_PACKAGE else LOOKUP_PREF_PACKAGE,
+                chosen.packageName,
+            )
+            .putString(
+                if (translate) LOOKUP_PREF_TRANSLATE_CLASS else LOOKUP_PREF_CLASS,
+                chosen.className,
+            )
             .apply()
     }
 }

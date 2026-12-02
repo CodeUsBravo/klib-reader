@@ -145,6 +145,10 @@ class OpenExternalUrlArgs {
 @InvokeArg
 class ShowLookupPopoverArgs {
     var word: String? = null
+    // KLib Reader: "translate" sends the text to a translation app (the one
+    // picked before, if any) instead of the dictionary, and "translate-choose"
+    // asks which app first. Neither changes which dictionary is remembered.
+    var mode: String? = null
 }
 
 @InvokeArg
@@ -1968,6 +1972,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         if (word.isEmpty()) {
             return invoke.reject("empty word")
         }
+        val translate = args.mode == "translate" || args.mode == "translate-choose"
 
         val intent = Intent(Intent.ACTION_PROCESS_TEXT).apply {
             type = "text/plain"
@@ -1990,8 +1995,14 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                         LookupHandler(it.activityInfo.packageName, it.activityInfo.name)
                     }
                     val browserPackages = queryBrowserPackages(pm)
-                    val remembered = readRememberedDictionary()
-                    decideLookupDispatch(handlers, browserPackages, remembered) to remembered
+                    if (translate) {
+                        val remembered =
+                            if (args.mode == "translate") readRememberedTranslator() else null
+                        decideTranslateDispatch(handlers, browserPackages, remembered) to remembered
+                    } else {
+                        val remembered = readRememberedDictionary()
+                        decideLookupDispatch(handlers, browserPackages, remembered) to remembered
+                    }
                 }
                 if (!isActive) return@launch
 
@@ -2017,13 +2028,13 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                         activity.startActivity(intent)
                     }
                     is LookupDispatch.DispatchChooser -> {
-                        startBrowserExcludingChooser(intent, dispatch.exclude)
+                        startBrowserExcludingChooser(intent, dispatch.exclude, translate)
                     }
                 }
                 // A remembered app that wasn't launched no longer handles the
                 // intent (uninstalled); drop it so Settings shows no choice.
                 if (remembered != null && dispatch != LookupDispatch.DispatchExplicit(remembered)) {
-                    clearRememberedDictionary()
+                    if (translate) clearRememberedTranslator() else clearRememberedDictionary()
                 }
 
                 val ret = JSObject()
@@ -2064,6 +2075,21 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         lookupPrefs().edit().remove(LOOKUP_PREF_PACKAGE).remove(LOOKUP_PREF_CLASS).apply()
     }
 
+    // KLib Reader: the translation app, kept apart from the dictionary.
+    private fun readRememberedTranslator(): LookupHandler? {
+        val prefs = lookupPrefs()
+        val pkg = prefs.getString(LOOKUP_PREF_TRANSLATE_PACKAGE, null) ?: return null
+        val cls = prefs.getString(LOOKUP_PREF_TRANSLATE_CLASS, null) ?: return null
+        return LookupHandler(pkg, cls)
+    }
+
+    private fun clearRememberedTranslator() {
+        lookupPrefs().edit()
+            .remove(LOOKUP_PREF_TRANSLATE_PACKAGE)
+            .remove(LOOKUP_PREF_TRANSLATE_CLASS)
+            .apply()
+    }
+
     /**
      * Show the system chooser for [target] with the browser [exclude]
      * components filtered out (`EXTRA_EXCLUDE_COMPONENTS`, API 24+), and
@@ -2071,12 +2097,20 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
      * [LookupChoiceReceiver] and is remembered. `ACTION_CHOOSER` has no
      * native "Always" button, so this re-implements that affordance.
      */
-    private fun startBrowserExcludingChooser(target: Intent, exclude: List<LookupHandler>) {
+    private fun startBrowserExcludingChooser(
+        target: Intent,
+        exclude: List<LookupHandler>,
+        translate: Boolean = false,
+    ) {
+        // KLib Reader: a translation app picked here is remembered as the
+        // translation app, not the dictionary.
         val callback = Intent(activity, LookupChoiceReceiver::class.java)
+            .putExtra(EXTRA_LOOKUP_TRANSLATE, translate)
         // FLAG_MUTABLE so the system can fill in EXTRA_CHOSEN_COMPONENT on Android 12+.
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-        val pending = PendingIntent.getBroadcast(activity, 0, callback, flags)
+        val pending =
+            PendingIntent.getBroadcast(activity, if (translate) 1 else 0, callback, flags)
 
         val chooser = Intent.createChooser(target, null, pending.intentSender).apply {
             putExtra(

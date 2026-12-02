@@ -38,6 +38,8 @@ import * as FontSvc from './fontService';
 import * as ImageSvc from './imageService';
 import * as LibrarySvc from './libraryService';
 import * as Settings from './settingsService';
+import { importArchiveBooks, rememberArchivePath, unpackArchiveForImport } from './klib/archives';
+import { importKLibAudiobook, isKLibAudioName } from './klib/audiobooks';
 import {
   loadFeeds as loadFeedsFromDisk,
   saveFeeds as saveFeedsToDisk,
@@ -410,6 +412,35 @@ export abstract class BaseAppService implements AppService {
     books: Book[],
     options: ImportBookOptions = {},
   ): Promise<Book | null> {
+    // KLib Reader: an archive imports the books inside it, and a CBR comic
+    // imports as a CBZ (services/klib/archives.ts). They are always copied
+    // into the library: the reader cannot open them from the archive.
+    const unpacked = await unpackArchiveForImport(this.fs, file);
+    if (unpacked) {
+      return importArchiveBooks(unpacked, async (inner) => {
+        const book = await this.importBook(inner, books, {
+          ...options,
+          transient: false,
+          inPlace: false,
+        });
+        if (book && typeof file === 'string') rememberArchivePath(book, file);
+        return book;
+      });
+    }
+    // KLib Reader: an audio file imports as an audiobook on its own
+    // (services/klib/audiobooks.ts). The library page groups a folder's files
+    // into one book before they get here; a content link has no name to tell.
+    if (
+      typeof file === 'string'
+        ? isKLibAudioName(file) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(file)
+        : isKLibAudioName(file.name)
+    ) {
+      const source =
+        typeof file === 'string'
+          ? { name: getFilename(file), path: file }
+          : { name: file.name, file };
+      return importKLibAudiobook(this, [source], books, { inPlace: !!options.inPlace });
+    }
     return BookSvc.importBook(this.fs, file, books, {
       saveBookConfig: this.saveBookConfig.bind(this),
       generateCoverImageUrl: this.generateCoverImageUrl.bind(this),
@@ -595,6 +626,10 @@ export abstract class BaseAppService implements AppService {
   }
 
   async getBookFileSize(book: Book): Promise<number | null> {
+    // KLib Reader: an audiobook is all of its audio files.
+    if (book.format === 'AUDIO') {
+      return book.klibAudio?.files.reduce((sum, file) => sum + file.size, 0) ?? null;
+    }
     return BookSvc.getBookFileSize(this.fs, book);
   }
 

@@ -44,3 +44,17 @@ fn cleared_lookup_app_forwards_no_choice() {
     let request: SetLookupAppRequest = serde_json::from_value(json!({})).unwrap();
     assert_eq!(serde_json::to_value(request).unwrap(), json!({}));
 }
+
+// KLib Reader: the translation handoff's mode reaches the Android plugin.
+#[test]
+fn translate_mode_survives_the_mobile_bridge() {
+    let request: ShowLookupPopoverRequest = serde_json::from_value(json!({
+        "word": "bonjour",
+        "mode": "translate-choose"
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(request).unwrap(),
+        json!({ "word": "bonjour", "mode": "translate-choose" })
+    );
+}

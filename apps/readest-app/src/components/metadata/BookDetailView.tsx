@@ -38,6 +38,7 @@ import BookCover from '@/components/BookCover';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
 import BookStatsSection from '@/components/stats/BookStatsSection';
 import BookReview from '@/components/klib/BookReview';
+import { klibBookFormatLabel } from '@/services/klib/audiobooks';
 import Dropdown from '../Dropdown';
 import MenuItem from '../MenuItem';
 
@@ -334,7 +335,9 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 </div>
                 <div className='overflow-hidden pe-1 text-end sm:text-start'>
                   <span className='font-bold'>{_('Format')}</span>
-                  <p className='text-neutral-content text-sm'>{book.format || _('Unknown')}</p>
+                  <p className='text-neutral-content text-sm'>
+                    {klibBookFormatLabel(book) || _('Unknown')}
+                  </p>
                 </div>
                 <div className='overflow-hidden'>
                   <span className='font-bold'>{_('File Size')}</span>

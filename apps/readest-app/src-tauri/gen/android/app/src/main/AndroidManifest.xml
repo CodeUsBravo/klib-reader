@@ -84,6 +84,19 @@
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="application/x-font-ttf"/>
                 <data android:mimeType="application/x-font-otf"/>
+                <!-- KLib Reader: Word and RTF documents (converted to EPUB on import),
+                     CBR/CB7 comics and archives of books (unpacked on import). -->
+                <data android:mimeType="application/msword" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/rtf" />
+                <data android:mimeType="text/rtf" />
+                <data android:mimeType="application/vnd.comicbook-rar" />
+                <data android:mimeType="application/x-cbr" />
+                <data android:mimeType="application/x-cb7" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/x-7z-compressed" />
             </intent-filter>
 
             <intent-filter>
@@ -121,6 +134,20 @@
                 <data android:pathSuffix=".kbooks" />
                 <data android:pathPattern=".*\\.rbooks" />
                 <data android:pathSuffix=".rbooks" />
+                <data android:pathPattern=".*\\.doc" />
+                <data android:pathSuffix=".doc" />
+                <data android:pathPattern=".*\\.docx" />
+                <data android:pathSuffix=".docx" />
+                <data android:pathPattern=".*\\.rtf" />
+                <data android:pathSuffix=".rtf" />
+                <data android:pathPattern=".*\\.cbr" />
+                <data android:pathSuffix=".cbr" />
+                <data android:pathPattern=".*\\.cb7" />
+                <data android:pathSuffix=".cb7" />
+                <data android:pathPattern=".*\\.rar" />
+                <data android:pathSuffix=".rar" />
+                <data android:pathPattern=".*\\.7z" />
+                <data android:pathSuffix=".7z" />
             </intent-filter>
 
             <intent-filter>
@@ -149,7 +176,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.googleusercontent.apps.209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq" />
+                <data android:scheme="com.googleusercontent.apps.830044188656-d6hrnvddruiaco9cjce8u1glqu7su56q" />
             </intent-filter>
 
             <!-- OneDrive OAuth redirect. Mirrors the deep-link.mobile scheme in
@@ -214,7 +241,7 @@
                 <action android:name="org.chromium.arc.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.googleusercontent.apps.209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq" />
+                <data android:scheme="com.googleusercontent.apps.830044188656-d6hrnvddruiaco9cjce8u1glqu7su56q" />
                 
                 
                 

@@ -3,6 +3,7 @@ export type ConvertibleMime =
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' // .docx
   | 'application/rtf'
   | 'text/rtf'
+  | 'application/msword' // .doc (KLib Reader)
   | 'text/html'
   | 'application/xhtml+xml'
   | 'text/plain'

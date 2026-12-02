@@ -6,7 +6,7 @@ import { isContentURI, isFileURI, stubTranslation as _ } from '@/utils/misc';
 import { getFileExtension, getFilename, getURLFilename } from '@/utils/path';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
-import { BOOK_ACCEPT_FORMATS, SUPPORTED_BOOK_EXTS } from '@/services/constants';
+import { KLIB_AUDIO_EXTS, LIBRARY_IMPORT_ACCEPT, LIBRARY_IMPORT_EXTS } from '@/services/constants';
 
 export interface FileSelectorOptions {
   type: SelectionType;
@@ -240,12 +240,13 @@ export const FILE_SELECTION_PRESETS = {
   },
   audio: {
     accept: 'audio/*,.m4b',
-    extensions: ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'm4b'],
+    extensions: KLIB_AUDIO_EXTS,
     dialogTitle: _('Select Audio'),
   },
   books: {
-    accept: BOOK_ACCEPT_FORMATS,
-    extensions: SUPPORTED_BOOK_EXTS,
+    // KLib Reader: audiobooks too (services/klib/audiobooks.ts).
+    accept: LIBRARY_IMPORT_ACCEPT,
+    extensions: LIBRARY_IMPORT_EXTS,
     dialogTitle: _('Select Books'),
   },
   fonts: {

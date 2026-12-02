@@ -9,6 +9,7 @@ import { PiHighlighterFill } from 'react-icons/pi';
 import { LuBookA, LuBookOpenText, LuBookPlus, LuScanSearch, LuSparkles } from 'react-icons/lu';
 import { BsPencilSquare } from 'react-icons/bs';
 import { BsTranslate } from 'react-icons/bs';
+import { MdTranslate } from 'react-icons/md';
 import { FaHeadphones } from 'react-icons/fa6';
 import { IoIosBuild } from 'react-icons/io';
 import { AnnotationToolType } from '@/types/annotator';
@@ -111,6 +112,13 @@ export const annotationToolButtons = createAnnotationToolButtons([
     tooltip: _('Translate text after selection'),
     Icon: BsTranslate,
     quickAction: true,
+  },
+  // KLib Reader: hands the selection to a translation app (Android).
+  {
+    type: 'translateapp',
+    label: _('Translate in Another App'),
+    tooltip: _('Send the selected text to a translation app'),
+    Icon: MdTranslate,
   },
   {
     type: 'tts',

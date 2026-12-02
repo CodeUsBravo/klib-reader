@@ -91,6 +91,15 @@ export async function deleteBook(
     }
     book.absDownloadedAt = null;
 
+    // KLib Reader: an audiobook's copied files live in Books/<hash>/audiobook
+    // (services/klib/audiobooks.ts); files read in place are never removed.
+    if (book.format === 'AUDIO' && !book.klibAudio?.inPlace && deleteAction !== 'purge') {
+      const audioDir = `${book.hash}/audiobook`;
+      if (await fs.exists(audioDir, 'Books')) {
+        await fs.removeDir(audioDir, 'Books', true);
+      }
+    }
+
     if (deleteAction === 'both' && (await fs.exists(getCoverFilename(book), 'Books'))) {
       await fs.removeFile(getCoverFilename(book), 'Books');
     }

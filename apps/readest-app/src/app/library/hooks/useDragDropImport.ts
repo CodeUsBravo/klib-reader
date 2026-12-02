@@ -9,13 +9,18 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { LibraryGroupByType } from '@/types/settings';
 import { ensureLibraryGroupByType } from '../utils/libraryUtils';
-import { BOOK_ACCEPT_FORMATS, SUPPORTED_BOOK_EXTS } from '@/services/constants';
+import { LIBRARY_IMPORT_ACCEPT, LIBRARY_IMPORT_EXTS } from '@/services/constants';
 import { hasAllowedExtension, toastSkippedBooks } from '@/hooks/useFileSelector';
 import { getFilename } from '@/utils/path';
 import { useSearchParams } from 'next/navigation';
+import {
+  filterKLibFolderFiles,
+  readDroppedItems,
+  rememberKLibFolderCovers,
+} from '@/services/klib/folderImport';
 
 const hasSupportedBookExt = (name: string) => {
-  return hasAllowedExtension(name, SUPPORTED_BOOK_EXTS);
+  return hasAllowedExtension(name, LIBRARY_IMPORT_EXTS);
 };
 
 const itemName = (item: File | string) =>
@@ -55,7 +60,7 @@ export const useDragDropImport = () => {
     if (fileSelections.length === 0 && directoryPaths.length === 0) {
       eventDispatcher.dispatch('toast', {
         message: _('No supported files found. Supported formats: {{formats}}', {
-          formats: BOOK_ACCEPT_FORMATS,
+          formats: LIBRARY_IMPORT_ACCEPT,
         }),
         type: 'error',
       });
@@ -91,6 +96,29 @@ export const useDragDropImport = () => {
     }
   };
 
+  // KLib Reader: folders dropped in the web version, with their subfolders and
+  // files; the subfolders become groups, as in the folder import.
+  const handleDroppedFolders = ({ files, folderFiles }: { files: File[]; folderFiles: File[] }) => {
+    rememberKLibFolderCovers(folderFiles);
+    const books = filterKLibFolderFiles(folderFiles, { extensions: LIBRARY_IMPORT_EXTS });
+    if (books.length === 0 && files.length === 0) {
+      eventDispatcher.dispatch('toast', {
+        message: _('No supported files found. Supported formats: {{formats}}', {
+          formats: LIBRARY_IMPORT_ACCEPT,
+        }),
+        type: 'error',
+      });
+      return;
+    }
+    if (books.length > 0) {
+      eventDispatcher.dispatch('import-book-files', {
+        files: books.map((file) => ({ file, name: file.name })),
+        keepFolders: true,
+      });
+    }
+    if (files.length > 0) void handleDroppedFiles(files);
+  };
+
   const handleDragOver = (event: React.DragEvent<HTMLDivElement> | DragEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -108,10 +136,16 @@ export const useDragDropImport = () => {
     event.stopPropagation();
     setIsDragging(false);
 
-    if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
-      const files = Array.from(event.dataTransfer.files);
-      handleDroppedFiles(files);
+    // The dropped items can only be read while the drop is handled: take the
+    // folders and the files now, read the folders after.
+    const folders = isTauriAppPlatform() ? null : readDroppedItems(event.dataTransfer?.items);
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    const dropped = folders ? await folders.catch(() => null) : null;
+    if (dropped) {
+      handleDroppedFolders(dropped);
+      return;
     }
+    if (files.length > 0) handleDroppedFiles(files);
   };
 
   useEffect(() => {

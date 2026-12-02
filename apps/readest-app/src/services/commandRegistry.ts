@@ -285,6 +285,12 @@ const layoutPanelItems = [
     section: 'Paragraph',
   },
   {
+    id: 'settings.layout.klibPageNotes',
+    labelKey: _('Footnotes at the Bottom of the Page'),
+    keywords: ['footnote', 'footnotes', 'note', 'notes', 'endnote', 'bottom', 'page', 'paper'],
+    section: 'Page',
+  },
+  {
     id: 'settings.layout.pageMargins',
     labelKey: _('Page Margins'),
     keywords: ['page', 'margin', 'edge', 'border'],

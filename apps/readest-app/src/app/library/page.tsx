@@ -5,7 +5,7 @@ import BookshelvesDialog from './components/BookshelvesDialog';
 import clsx from 'clsx';
 import * as React from 'react';
 import { MdChevronRight } from 'react-icons/md';
-import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
+import { useState, useRef, useEffect, Suspense, useCallback, useMemo } from 'react';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
 import { Book, BooksGroup, type LibrarySearchConfig } from '@/types/book';
@@ -28,18 +28,48 @@ import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
 import { listFormater, markBookDeleted } from '@/utils/book';
 import { getImportErrorMessage } from '@/services/errors';
-import { ingestFile } from '@/services/ingestService';
+import { ingestFile, shouldImportInPlace } from '@/services/ingestService';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
 import { eventDispatcher } from '@/utils/event';
 import { transferManager } from '@/services/transferManager';
 import { purgeCloudBookData } from '@/services/purgeCloudBookData';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
-import { getFilename, getFolderImportGroupName, joinScannedPath } from '@/utils/path';
+import { getDirPath, getFilename, getFolderImportGroupName, joinScannedPath } from '@/utils/path';
 import {
   extractCollectionPack,
   isReadestPackFile,
   resolveImportGroup,
 } from '@/services/pack/packService';
+import {
+  isKLibArchiveName,
+  rememberArchivePath,
+  unpackArchiveForImport,
+} from '@/services/klib/archives';
+import {
+  groupKLibAudioSources,
+  importKLibAudiobook,
+  isKLibAudioName,
+} from '@/services/klib/audiobooks';
+import {
+  countKLibCopyReasons,
+  klibContentUriToPath,
+  klibCopyReason,
+  totalKLibCopies,
+  type KLibCopyAnswer,
+} from '@/services/klib/importCopies';
+import { makeKLibCopy, prepareKLibCopyFolder, saveKLibCopy } from '@/services/klib/copyFolder';
+import {
+  canPickWebFolder,
+  filterKLibFolderFiles,
+  klibAudiobookFolderGroupName,
+  klibFolderGroupName,
+  klibPickedFolderName,
+  pickWebFolder,
+  rememberKLibFolderCovers,
+} from '@/services/klib/folderImport';
+import { useKLibCopyPrompt } from '@/store/klibCopyPromptStore';
+import KLibCopyPrompt from '@/components/klib/KLibCopyPrompt';
+import { isContentURI } from '@/utils/misc';
 import { parseOpenWithFiles } from '@/helpers/openWith';
 import { getInitializedAppService, isTauriAppPlatform } from '@/services/environment';
 import { checkForAppUpdates, checkAppReleaseNotes } from '@/helpers/updater';
@@ -85,7 +115,7 @@ import {
 import { lockScreenOrientation, selectDirectory, showFilePicker } from '@/utils/bridge';
 import { useAndroidPickedBooks } from '@/hooks/useAndroidFilePicker';
 import { requestStoragePermission } from '@/utils/permission';
-import { SUPPORTED_BOOK_EXTS } from '@/services/constants';
+import { LIBRARY_IMPORT_EXTS } from '@/services/constants';
 import {
   tauriHandleClose,
   tauriHandleSetAlwaysOnTop,
@@ -95,6 +125,7 @@ import {
 } from '@/utils/window';
 
 import { getActiveBookshelfGroupBy } from '@/services/bookshelves/grouping';
+import { AUDIOBOOKS_BOOKSHELF_ID } from '@/services/bookshelves/definitions';
 import {
   BookshelfGroupRecoveryError,
   recoverBookshelfGroupChanges,
@@ -105,6 +136,10 @@ import { AboutWindow } from '@/components/AboutWindow';
 import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { QuotesDialog } from '@/components/klib/QuotesDialog';
+import FolderManager, { type KLibPlace } from '@/components/klib/FolderManager';
+import { isKLibPathInside, klibBookForFile } from '@/services/klib/fileManager';
+import { ReadEraImportProgress, ReadEraImportSummaryDialog } from '@/components/klib/ReadEraImport';
+import { useReadEraImportJob } from '@/services/klib/readEraImportJob';
 import { KeyboardShortcutsHelp } from '@/components/KeyboardShortcutsHelp';
 import LocalSendManager from '@/components/localsend/LocalSendManager';
 import { BookDetailModal } from '@/components/metadata';
@@ -145,8 +180,16 @@ import DropIndicator from '@/components/DropIndicator';
 import SettingsDialog from '@/components/settings/SettingsDialog';
 import ModalPortal from '@/components/ModalPortal';
 import TransferQueuePanel from './components/TransferQueuePanel';
-import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
-import { KLibMenuDrawer, KLibSidebar } from './components/KLibMainMenu';
+import { KLIB_ACCOUNTS_ENABLED, KLIB_UPDATER_ENABLED } from '@/klib';
+import { KLibMenuDrawer, KLibSidebar, type KLibFolderActions } from './components/KLibMainMenu';
+import {
+  ANDROID_STORAGE_FOLDER,
+  folderDisplayName,
+  klibFolderParams,
+  normalizeFolder,
+  setKLibWatchedRoots,
+} from './utils/klibFolders';
+import { useKLibDownloadsFolder } from './hooks/useKLibDownloadsFolder';
 
 /** Skip tiny non-book artifacts during folder auto-scan (matches the manual import dialog default). */
 const AUTO_IMPORT_MIN_SIZE_BYTES = 20 * 1024;
@@ -192,6 +235,15 @@ const getLibrarySearchConfig = (
  * mirrors the behaviour of native file pickers on most desktop OSes.
  */
 const LAST_IMPORT_FOLDER_KEY = 'readest:lastImportFolder';
+
+/**
+ * KLib Reader: importBooks options. `klibUserFiles` marks the reader's own
+ * files (picked, dropped or found in a folder): they are read where they are,
+ * and any that need a copy are asked about first.
+ */
+type KLibImportOptions = { silent?: boolean; skipped?: string[]; klibUserFiles?: boolean };
+/** A file to import, with the group a pack or folder gives it. */
+type KLibImportFile = SelectedFile & { packGroupName?: string; klibArchivePath?: string };
 /**
  * Key used to persist the user's last "Folder Structure" choice
  * ('keep' vs 'flatten'). Restored as the default radio selection on
@@ -250,6 +302,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const { clearBookData } = useBookDataStore();
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const { isSettingsDialogOpen, setSettingsDialogOpen } = useSettingsStore();
+  // KLib Reader: the Folders view groups books by the watched folders above
+  // them; set before the shelf below groups its books.
+  setKLibWatchedRoots(settings.autoImportFolders);
   // Field selector, not `const { isTransferQueueOpen } = useTransferStore()`:
   // a whole-store subscription re-renders the entire library tree on every
   // transfer progress tick (~10/sec per active upload), freezing the app
@@ -314,6 +369,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // than a boolean because we need a default starting directory to seed
   // the path field, and we want the dialog to remain mounted long
   // enough for the platform's folder picker to overlay it.
+  // KLib Reader: the web version's folder picker, and the files it handed over.
+  const [klibWebFolderPicker, setKLibWebFolderPicker] = useState(false);
+  const klibWebFolderFilesRef = useRef<File[] | null>(null);
+  useEffect(() => {
+    setKLibWebFolderPicker(!isTauriAppPlatform() && canPickWebFolder());
+  }, []);
   const [importFromFolderState, setImportFromFolderState] = useState<{
     initialDirectory: string;
     initialFolderMode: 'keep' | 'flatten';
@@ -329,7 +390,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       | typeof LibraryGroupByType.Author
       | typeof LibraryGroupByType.Tag
       | typeof LibraryGroupByType.Subject
-      | typeof LibraryGroupByType.Status;
+      | typeof LibraryGroupByType.Status
+      | typeof LibraryGroupByType.Folder;
     groupName: string;
     localized?: boolean;
   } | null>(null);
@@ -465,7 +527,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       // Build query params — always `set` so the search string is non-empty
       // even when targetGroup is '' (the Next.js 16.2 workaround).
       params.set('group', targetGroup);
-      if (!targetGroup) params.delete('shelf');
+      // KLib Reader: back out of a group inside Audiobooks stays in Audiobooks.
+      if (!targetGroup && params.get('shelf') !== AUDIOBOOKS_BOOKSHELF_ID) params.delete('shelf');
       else if (shelfId) params.set('shelf', shelfId);
 
       navigateToLibrary(router, `${params.toString()}`);
@@ -497,7 +560,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     const doCheckAppUpdates = async () => {
       if (appService?.hasUpdater && settings.autoCheckUpdates) {
         await checkForAppUpdates(_, true, settings.updateChannel);
-      } else if (appService?.hasUpdater === false) {
+      } else if (appService?.hasUpdater === false && KLIB_UPDATER_ENABLED) {
+        // KLib: no "What's New" from Readest's release notes.
         checkAppReleaseNotes();
       }
     };
@@ -547,9 +611,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const handleImportBookFiles = useCallback(async (event: CustomEvent) => {
     const selectedFiles: SelectedFile[] = event.detail.files;
-    const groupId: string = event.detail.groupId || '';
+    // KLib Reader: a folder dropped in the web version keeps its subfolders
+    // as groups, as the folder import does (hooks/useDragDropImport.ts).
+    const groupId: string | undefined = event.detail.keepFolders
+      ? undefined
+      : event.detail.groupId || '';
     if (selectedFiles.length === 0) return;
-    await importBooks(selectedFiles, groupId, { skipped: event.detail.skipped });
+    await importBooks(selectedFiles, groupId, {
+      skipped: event.detail.skipped,
+      klibUserFiles: true,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -912,7 +983,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         groupBy === LibraryGroupByType.Author ||
         groupBy === LibraryGroupByType.Tag ||
         groupBy === LibraryGroupByType.Subject ||
-        groupBy === LibraryGroupByType.Status)
+        groupBy === LibraryGroupByType.Status ||
+        groupBy === LibraryGroupByType.Folder)
     ) {
       // Find the group to get its name
       const allGroups = createBookGroups(
@@ -955,7 +1027,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const importBooks = (
     files: SelectedFile[],
     groupId?: string,
-    options: { silent?: boolean; skipped?: string[] } = {},
+    options: KLibImportOptions = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> =>
     // Whole runs are serialized (see enqueueImportRun); the lookup index is
     // built inside the run so a queued run sees everything the previous one
@@ -963,10 +1035,89 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     enqueueImportRun(() => importBooksRun(files, groupId, options));
 
   const importBooksRun = async (
-    files: SelectedFile[],
+    inputFiles: SelectedFile[],
     groupId?: string,
-    options: { silent?: boolean; skipped?: string[] } = {},
+    options: KLibImportOptions = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
+    let files: KLibImportFile[] = inputFiles;
+    // KLib Reader: the reader's own files are read where they are; those that
+    // can only come in as a copy are asked about first, and copies go to the
+    // folder chosen for them (services/klib/importCopies.ts, copyFolder.ts).
+    const klibSkippedPaths: string[] = [];
+    let klibCopyFolder = '';
+    if (options.klibUserFiles && appService) {
+      const isWeb = !isTauriAppPlatform();
+      const counts = countKLibCopyReasons(files, isWeb);
+      if (totalKLibCopies(counts) > 0) {
+        const live = useSettingsStore.getState().settings;
+        // With reading in place turned off every file is copied, as chosen.
+        const copyAll = !isWeb && live.klibReadInPlace === false;
+        let decision: KLibCopyAnswer = 'copy';
+        if (!copyAll && live.klibAskBeforeCopy !== false) {
+          // An import running by itself (a watched folder) cannot ask: it
+          // leaves those files for the reader to import.
+          decision = options.silent ? 'skip' : await useKLibCopyPrompt.getState().ask(counts);
+        }
+        if (decision === 'cancel') return { failedPaths: [], importedCount: 0 };
+        if (decision === 'skip') {
+          files = files.filter((file) => {
+            if (!klibCopyReason(file, isWeb)) return true;
+            if (file.path) klibSkippedPaths.push(file.path);
+            return false;
+          });
+          if (files.length === 0) {
+            if (options.skipped?.length) toastSkippedBooks(_, options.skipped);
+            return { failedPaths: klibSkippedPaths, importedCount: 0 };
+          }
+        } else if (!isWeb) {
+          klibCopyFolder = useSettingsStore.getState().settings.klibCopyFolder || '';
+          if (klibCopyFolder) {
+            try {
+              await prepareKLibCopyFolder(appService, klibCopyFolder);
+            } catch (error) {
+              console.warn('KLib: cannot use the copies folder', klibCopyFolder, error);
+              klibCopyFolder = '';
+            }
+          }
+          if (klibCopyFolder) {
+            const copied: KLibImportFile[] = [];
+            for (const file of files) {
+              const reason = klibCopyReason(file, false);
+              if (reason !== 'picker' && reason !== 'converted') {
+                copied.push(file);
+                continue;
+              }
+              // Audio stays a book of its own files, in KLib's storage.
+              if (isKLibAudioName(file.name || file.path || '')) {
+                copied.push(file);
+                continue;
+              }
+              try {
+                const copy = await makeKLibCopy(appService, klibCopyFolder, file, reason);
+                if (!copy) {
+                  copied.push(file);
+                  continue;
+                }
+                const { path, basePath } = file;
+                copied.push({
+                  path: copy,
+                  // Keeps the group its folder gave, and the original's path
+                  // so a watched folder does not convert it again.
+                  ...(groupId === undefined && path && basePath && !isContentURI(path)
+                    ? { packGroupName: getFolderImportGroupName(path, basePath) || undefined }
+                    : {}),
+                  klibArchivePath: path,
+                });
+              } catch (error) {
+                console.warn('KLib: could not make the copy', file.path, error);
+                copied.push(file);
+              }
+            }
+            files = copied;
+          }
+        }
+      }
+    }
     setLoading(true);
     const { library } = useLibraryStore.getState();
     // Build the lookup index ONCE per import batch so each book lookup is
@@ -989,7 +1140,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         failedImports.push({ filename, errorMessage });
       }
     }
-    const failedPaths: string[] = [];
+    const failedPaths: string[] = [...klibSkippedPaths];
     const successfulImports: string[] = [];
 
     // Readest's own Books/ prefix is resolved once at app init and persisted
@@ -1003,9 +1154,19 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // A pack expands into its books, which land in their own groups unless the
     // import already targets a group.
-    const effectiveFiles: (SelectedFile & { packGroupName?: string })[] = [];
+    const effectiveFiles: (SelectedFile & {
+      packGroupName?: string;
+      /** KLib Reader: the archive this book was taken out of. */
+      klibArchivePath?: string;
+    })[] = [];
+    /** KLib Reader: audio files, made into audiobooks after the books. */
+    const audioFiles: (SelectedFile & { name: string })[] = [];
     for (const selectedFile of files) {
       const fileName = selectedFile.name || selectedFile.file?.name || selectedFile.path || '';
+      if (appService && isKLibAudioName(fileName)) {
+        audioFiles.push({ ...selectedFile, name: fileName });
+        continue;
+      }
       if (appService && isReadestPackFile(fileName)) {
         try {
           const data = selectedFile.file
@@ -1024,6 +1185,60 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }
         } catch (err) {
           console.warn('Failed to unpack archive during import:', err);
+        }
+      }
+      // KLib Reader: an archive expands into the books inside it, or a CBZ for
+      // a CBR comic (services/klib/archives.ts). Books from a folder import
+      // keep the group their archive's folder gives.
+      if (appService && isKLibArchiveName(fileName)) {
+        try {
+          const unpacked = await unpackArchiveForImport(
+            appService,
+            selectedFile.file || selectedFile.path!,
+          );
+          if (unpacked) {
+            const { path, basePath } = selectedFile;
+            const folderGroup =
+              groupId === undefined
+                ? path && basePath
+                  ? getFolderImportGroupName(path, basePath)
+                  : klibFolderGroupName(selectedFile.file)
+                : undefined;
+            // KLib Reader: in the copies folder the books keep together, in a
+            // folder named after their archive when there are several.
+            const archiveName = getFilename(fileName).replace(/\.[^.]+$/, '');
+            for (const file of unpacked) {
+              let copyPath: string | undefined;
+              if (klibCopyFolder) {
+                try {
+                  copyPath = await saveKLibCopy(
+                    appService,
+                    klibCopyFolder,
+                    file,
+                    unpacked.length > 1 ? archiveName : undefined,
+                  );
+                } catch (error) {
+                  console.warn('KLib: could not save the copy', file.name, error);
+                }
+              }
+              effectiveFiles.push({
+                ...(copyPath ? { path: copyPath } : { file }),
+                name: file.name,
+                packGroupName: folderGroup || undefined,
+                klibArchivePath: selectedFile.path,
+              });
+            }
+            continue;
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          // A watched folder's scan skips it from now on, like a bad book.
+          if (selectedFile.path) failedPaths.push(selectedFile.path);
+          failedImports.push({
+            filename: getFilename(fileName),
+            errorMessage: _(getImportErrorMessage(message)),
+          });
+          continue;
         }
       }
       effectiveFiles.push(selectedFile);
@@ -1055,6 +1270,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         if (resolvedGroupId === undefined && path && basePath) {
           resolvedGroupName = getFolderImportGroupName(path, basePath);
           resolvedGroupId = getGroupId(resolvedGroupName);
+        } else if (resolvedGroupId === undefined && !path && selectedFile.file) {
+          // KLib Reader: a folder picked or dropped in the web version.
+          const folderGroup = klibFolderGroupName(selectedFile.file);
+          if (folderGroup) {
+            resolvedGroupName = folderGroup;
+            resolvedGroupId = getGroupId(folderGroup);
+          }
         }
         // Read settings from the store at call-time rather than the
         // component closure. `runFolderImport` may have just registered
@@ -1073,10 +1295,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             lookupIndex,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
+            klibInPlace: !!options.klibUserFiles,
           },
           { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
         );
         if (!book) return null;
+        rememberArchivePath(book, selectedFile.klibArchivePath);
         successfulImports.push(book.title);
         return book;
       } catch (error) {
@@ -1086,6 +1310,62 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         const errorMessage = error instanceof Error ? _(getImportErrorMessage(error.message)) : '';
         failedImports.push({ filename: baseFilename, errorMessage });
         console.error('Failed to import book:', filename, error);
+        return null;
+      }
+    };
+
+    // KLib Reader: audio files as audiobooks (services/klib/audiobooks.ts): an
+    // M4B alone, other audio files one book per folder. A folder of tracks is
+    // the book itself, so it goes in its parent folder's group.
+    const processAudiobook = async (group: typeof audioFiles): Promise<Book | null> => {
+      if (!appService || !group.length) return null;
+      const paths = group.map((item) => item.path).filter((path): path is string => !!path);
+      try {
+        const liveSettings = useSettingsStore.getState().settings;
+        const inPlace =
+          paths.length === group.length &&
+          paths.every((path) =>
+            shouldImportInPlace(
+              path,
+              {},
+              liveSettings.externalLibraryFolders ?? [],
+              appService.osPlatform,
+              appBooksPrefix,
+              !!options.klibUserFiles && liveSettings.klibReadInPlace !== false,
+            ),
+          );
+        const { path, basePath, name } = group[0]!;
+        let { groupId: resolvedGroupId, groupName: resolvedGroupName } = resolveImportGroup(
+          groupId,
+          undefined,
+          getGroupId,
+          getGroupName,
+        );
+        if (resolvedGroupId === undefined && path && basePath) {
+          const bookPath = /\.m4b$/i.test(name) ? path : getDirPath(path);
+          resolvedGroupName = getFolderImportGroupName(bookPath, basePath);
+          resolvedGroupId = getGroupId(resolvedGroupName);
+        } else if (resolvedGroupId === undefined && !path && group[0]!.file) {
+          // KLib Reader: a folder picked or dropped in the web version.
+          const folderGroup = klibAudiobookFolderGroupName(group[0]!.file);
+          if (folderGroup) {
+            resolvedGroupName = folderGroup;
+            resolvedGroupId = getGroupId(folderGroup);
+          }
+        }
+        const book = await importKLibAudiobook(
+          appService,
+          group.map((item) => ({ name: item.name, path: item.path, file: item.file })),
+          library,
+          { inPlace, groupId: resolvedGroupId, groupName: resolvedGroupName },
+        );
+        successfulImports.push(book.title);
+        return book;
+      } catch (error) {
+        failedPaths.push(...paths);
+        const errorMessage = error instanceof Error ? _(getImportErrorMessage(error.message)) : '';
+        failedImports.push({ filename: getFilename(group[0]!.name), errorMessage });
+        console.error('Failed to import audiobook:', group[0]!.name, error);
         return null;
       }
     };
@@ -1113,6 +1393,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         checkpoint.touch();
       }
     });
+    // One audiobook at a time: each reads every one of its files' tags.
+    for (const group of groupKLibAudioSources(audioFiles)) {
+      const book = await processAudiobook(group);
+      if (book) {
+        await updateBooks(envConfig, [book], { skipSave: true });
+        checkpoint.touch();
+      }
+    }
 
     // Persist whatever the last checkpoint hasn't covered.
     if (successfulImports.length > 0) {
@@ -1169,7 +1457,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     const existingPaths = collectKnownSourcePaths(library, osPlatform);
     for (const key of autoImportFailedPathsRef.current) existingPaths.add(key);
     const newFiles: SelectedFile[] = [];
-    const watchedExts = SUPPORTED_BOOK_EXTS.filter((ext) => ext !== 'kbooks' && ext !== 'rbooks');
+    const watchedExts = LIBRARY_IMPORT_EXTS.filter((ext) => ext !== 'kbooks' && ext !== 'rbooks');
     for (const folder of folders) {
       try {
         if (!autoImportGrantedFoldersRef.current.has(folder)) {
@@ -1208,7 +1496,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       }
     }
     if (newFiles.length > 0) {
-      const { failedPaths } = await importBooks(newFiles, undefined, { silent: true });
+      const { failedPaths } = await importBooks(newFiles, undefined, {
+        silent: true,
+        klibUserFiles: true,
+      });
       for (const p of failedPaths) {
         const key = normalizeFilePathForIndex(p, osPlatform);
         if (key) autoImportFailedPathsRef.current.add(key);
@@ -1390,12 +1681,69 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   };
 
   // Picked books, with the names the picker skipped for their format.
-  const importPickedBooks = (files: SelectedFile[], skipped: string[] = []) => {
-    if (files.length > 0) importBooks(files, getImportTargetGroupId(), { skipped });
-    else toastSkippedBooks(_, skipped);
+  const importPickedBooks = async (files: SelectedFile[], skipped: string[] = []) => {
+    if (files.length > 0) {
+      const books = await klibPickedPaths(files);
+      importBooks(books, getImportTargetGroupId(), { skipped, klibUserFiles: true });
+    } else toastSkippedBooks(_, skipped);
+  };
+
+  /**
+   * KLib Reader: a book picked from the phone's own storage or an SD card is
+   * read where it is. Android's picker hands over a link; the link names the
+   * file, which KLib can read with All Files Access (asked once).
+   */
+  const klibPickedPaths = async (files: SelectedFile[]): Promise<SelectedFile[]> => {
+    if (!appService?.isAndroidApp) return files;
+    if (useSettingsStore.getState().settings.klibReadInPlace === false) return files;
+    const mapped = files.map((file) => (file.path ? klibContentUriToPath(file.path) : null));
+    if (!mapped.some(Boolean)) return files;
+    if (!(await requestStoragePermission())) return files;
+    return Promise.all(
+      files.map(async (file, index) => {
+        const path = mapped[index];
+        if (!path) return file;
+        const found = await appService.exists(path, 'None').catch(() => false);
+        return found ? { ...file, path } : file;
+      }),
+    );
   };
 
   useAndroidPickedBooks(appService, importPickedBooks);
+
+  // KLib Reader: the whole library's lists, notes and positions from a
+  // ReadEra backup (services/klib/readEraImportJob.ts).
+  const handleImportReadEraBackup = async () => {
+    setIsSelectMode(false);
+    if (!appService) return;
+    const result = await selectFiles({
+      type: 'generic',
+      accept: '.bak',
+      extensions: ['bak'],
+      multiple: false,
+      dialogTitle: _('Select ReadEra Backup File'),
+    });
+    const picked = result.files[0];
+    if (result.error || !picked) return;
+    let data: ArrayBuffer | null = null;
+    try {
+      if (picked.file) data = await picked.file.arrayBuffer();
+      else if (picked.path) {
+        data = (await appService.readFile(picked.path, 'None', 'binary')) as ArrayBuffer;
+      }
+    } catch (error) {
+      console.warn('Failed to read the ReadEra backup:', error);
+    }
+    if (!data) {
+      eventDispatcher.dispatch('toast', {
+        type: 'warning',
+        message: _('Failed to read the selected file.'),
+        timeout: 3000,
+      });
+      return;
+    }
+    void useReadEraImportJob.getState().start(appService, envConfig, data);
+  };
 
   const handleClipWebPage = async (page: WebBrowserPage) => {
     setIsSelectMode(false);
@@ -1419,7 +1767,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   };
 
   const handleImportBooksFromDirectory = async (dirPath?: string) => {
-    if (!appService || !isTauriAppPlatform()) return;
+    if (!appService) return;
+    // KLib Reader: the web version picks a folder with the browser's picker.
+    if (!isTauriAppPlatform() && !(klibWebFolderPicker && !dirPath)) return;
 
     setIsSelectMode(false);
 
@@ -1430,7 +1780,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     if (dirPath) {
       await runFolderImport({
         directory: dirPath,
-        extensions: SUPPORTED_BOOK_EXTS.slice(),
+        extensions: LIBRARY_IMPORT_EXTS.slice(),
         // The non-dialog path is invoked by URL ingress / drag-drop
         // replay, where the user never picked any filter — keep the
         // synthetic values minimal and non-restrictive.
@@ -1456,7 +1806,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // mode from localStorage. Anything else (or first-time use) falls
     // back to the dialog's built-in defaults.
     const ls = typeof window !== 'undefined' ? window.localStorage : null;
-    const storedDirectory = ls?.getItem(LAST_IMPORT_FOLDER_KEY) || '';
+    // The web version can't open a folder again by its name.
+    const storedDirectory = isTauriAppPlatform() ? ls?.getItem(LAST_IMPORT_FOLDER_KEY) || '' : '';
+    klibWebFolderFilesRef.current = null;
     const storedMode = ls?.getItem(LAST_IMPORT_FOLDER_MODE_KEY);
     const storedFormats = ls?.getItem(LAST_IMPORT_FOLDER_FORMATS_KEY);
     const storedMinSize = ls?.getItem(LAST_IMPORT_FOLDER_MIN_SIZE_KEY);
@@ -1479,9 +1831,109 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         parsedMinSize !== undefined && Number.isFinite(parsedMinSize) && parsedMinSize >= 0
           ? parsedMinSize
           : undefined,
-      initialReadInPlace: storedReadInPlace === '1',
+      // KLib Reader: books are read where they are unless the reader said
+      // otherwise for this dialog before.
+      initialReadInPlace: storedReadInPlace !== '0',
       initialAutoImport: isAutoImportFolder(storedDirectory),
     });
+  };
+
+  // KLib Reader: Downloads and Folders in the main menu. Finding books in a
+  // folder is the folder import with "Read books in place" and "Auto-import new
+  // books" ticked, so KLib keeps finding new books there; afterwards the menu
+  // shows that folder's books.
+  const klibDownloadsFolder = useKLibDownloadsFolder(appService);
+  const klibFindBooksRef = useRef(false);
+  const klibFolderActions = useMemo<KLibFolderActions>(
+    () => ({
+      downloadsFolder: klibDownloadsFolder,
+      findBooksInFolder: async (folder?: string) => {
+        if (!appService?.canReadExternalDir) return;
+        // Android needs All Files Access to read a folder by its path.
+        if (appService.isAndroidApp && !(await requestStoragePermission())) return;
+        // A folder named rather than picked (Downloads) must be let in too.
+        if (folder && appService.isAndroidApp)
+          await appService.allowPathsInScopes?.([folder], true);
+        klibFindBooksRef.current = true;
+        setImportFromFolderState({
+          initialDirectory: folder ?? '',
+          initialFolderMode: folder ? 'flatten' : 'keep',
+          initialReadInPlace: true,
+          initialAutoImport: true,
+        });
+      },
+    }),
+    [appService, klibDownloadsFolder],
+  );
+
+  // KLib Reader: the Folder Manager (components/klib/FolderManager.tsx). Its
+  // places: the phone's storage, Downloads, the folders books are read from,
+  // the copies folder and folders added there.
+  const klibPlaces = useMemo<KLibPlace[]>(() => {
+    if (!klibDownloadsFolder) return [];
+    const list: KLibPlace[] = [];
+    const seen = new Set<string>();
+    const add = (path: string | undefined, label: string, kind: KLibPlace['kind']) => {
+      if (!path || seen.has(normalizeFolder(path))) return;
+      seen.add(normalizeFolder(path));
+      list.push({ path, label, kind });
+    };
+    if (appService?.isAndroidApp) add(ANDROID_STORAGE_FOLDER, _('Phone Storage'), 'storage');
+    add(klibDownloadsFolder, _('Downloads'), 'downloads');
+    for (const folder of settings.autoImportFolders ?? []) {
+      add(folder, folderDisplayName(folder), 'watched');
+    }
+    add(settings.klibCopyFolder, _('KLib Copies'), 'copies');
+    for (const folder of settings.klibFolderPlaces ?? []) {
+      add(folder, folderDisplayName(folder), 'added');
+    }
+    return list;
+  }, [
+    _,
+    appService,
+    klibDownloadsFolder,
+    settings.autoImportFolders,
+    settings.klibCopyFolder,
+    settings.klibFolderPlaces,
+  ]);
+
+  const klibPrepareFolder = useCallback(
+    async (path: string) => {
+      if (!appService?.isAndroidApp) return true;
+      if (!(await requestStoragePermission())) return false;
+      // Let in the whole place the folder is in, once, rather than each folder.
+      const place = klibPlaces
+        .filter((p) => isKLibPathInside(path, p.path))
+        .sort((a, b) => b.path.length - a.path.length)[0];
+      await appService.allowPathsInScopes?.([place?.path ?? path], true);
+      return true;
+    },
+    [appService, klibPlaces],
+  );
+
+  const klibOpenFile = async (path: string) => {
+    let book = klibBookForFile(useLibraryStore.getState().library, path);
+    if (!book) {
+      await importBooks([{ path }], undefined, { klibUserFiles: true });
+      book = klibBookForFile(useLibraryStore.getState().library, path);
+    }
+    if (book) setPendingNavigationBookIds([book.hash]);
+  };
+
+  const klibPickManagedFolder = async (): Promise<string | undefined> => {
+    if (!appService || !isTauriAppPlatform()) return undefined;
+    if (appService.isAndroidApp) {
+      if (!(await requestStoragePermission())) return undefined;
+      const response = await selectDirectory();
+      return response.path || undefined;
+    }
+    return (await appService.selectDirectory?.('write')) || undefined;
+  };
+
+  const klibRemoveBooks = async (books: Book[]) => {
+    const remove = handleBookDelete('both');
+    for (const book of books) await remove(book, false);
+    pushLibrary();
   };
 
   /**
@@ -1492,6 +1944,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
    */
   const pickImportDirectory = async (): Promise<string | undefined> => {
     if (!appService) return undefined;
+    // KLib Reader: in the web version the browser hands over the folder's
+    // files (and its subfolders'), kept here until OK.
+    if (!isTauriAppPlatform()) {
+      const files = await pickWebFolder();
+      if (!files) return undefined;
+      klibWebFolderFilesRef.current = files;
+      return klibPickedFolderName(files) || _('Chosen folder');
+    }
     // Both mobile platforms now go through the native-bridge picker:
     // Android dispatches ACTION_OPEN_DOCUMENT_TREE, iOS presents
     // UIDocumentPickerViewController(forOpeningContentTypes: [.folder]).
@@ -1516,6 +1976,18 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       return undefined;
     }
     return picked;
+  };
+
+  /** KLib Reader: the folder copies are saved in (components/klib/KLibCopyPrompt.tsx). */
+  const pickKLibCopyFolder = async (): Promise<string | undefined> => {
+    if (!appService || !isTauriAppPlatform()) return undefined;
+    if (appService.isAndroidApp) {
+      // Writing a folder by its path needs All Files Access.
+      if (!(await requestStoragePermission())) return undefined;
+      const response = await selectDirectory();
+      return response.path || undefined;
+    }
+    return (await appService.selectDirectory?.('write')) || undefined;
   };
 
   /**
@@ -1749,8 +2221,40 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
    *               actually reseats them. Dropping basePath in flatten
    *               mode is therefore belt-and-suspenders.
    */
+  /**
+   * KLib Reader: the web version's folder import. The folder's files came
+   * from the browser's picker; subfolders become groups unless the reader
+   * chose "Import all into library". The browser keeps a copy of each book.
+   */
+  const runWebFolderImport = async (result: ImportFromFolderResult) => {
+    const picked = klibWebFolderFilesRef.current ?? [];
+    klibWebFolderFilesRef.current = null;
+    rememberKLibFolderCovers(picked);
+    const files = filterKLibFolderFiles(picked, {
+      extensions: result.extensions,
+      minSizeBytes: Math.max(0, Math.floor(result.minSizeKB)) * 1024,
+    });
+    if (files.length === 0) {
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('No matching books found in the selected folder.'),
+      });
+      return;
+    }
+    const targetGroupId = result.flatten ? searchParams?.get('group') || '' : undefined;
+    await importBooks(
+      files.map((file) => ({ file, name: file.name })),
+      targetGroupId,
+      { klibUserFiles: true },
+    );
+  };
+
   const runFolderImport = async (result: ImportFromFolderResult) => {
     if (!appService || !result.directory) return;
+    if (!isTauriAppPlatform()) {
+      await runWebFolderImport(result);
+      return;
+    }
     // Last-chance sanity check. The dialog's own pickImportDirectory
     // already validates fresh picks, but `result.directory` can also
     // come from the persisted "last import folder" in localStorage —
@@ -1853,7 +2357,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // derives nested groupNames from each file's basePath.
     const targetGroupId = result.flatten ? searchParams?.get('group') || '' : undefined;
     // Awaited, so a drop waiting on its folders waits for the books too.
-    await importBooks(toImportFiles, targetGroupId);
+    await importBooks(toImportFiles, targetGroupId, { klibUserFiles: true });
   };
 
   const handleSetSelectMode = (selectMode: boolean) => {
@@ -2006,7 +2510,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onImportBooksFromFiles={handleImportBooksFromFiles}
           onImportPastedText={() => setShowImportPastedText(true)}
           onImportBooksFromDirectory={
-            appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
+            appService?.canReadExternalDir || klibWebFolderPicker
+              ? handleImportBooksFromDirectory
+              : undefined
           }
           onImportFromWebBrowser={isTauriAppPlatform() ? () => setShowWebSources(true) : undefined}
           onImportBookFromNovelUrl={
@@ -2014,6 +2520,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }
           onOpenCatalogManager={handleShowOPDSDialog}
           onOpenFeeds={handleShowFeeds}
+          onImportReadEraBackup={handleImportReadEraBackup}
           onToggleSelectMode={() => handleSetSelectMode(!isSelectMode)}
           onSelectAll={handleSelectAll}
           onDeselectAll={handleDeselectAll}
@@ -2059,7 +2566,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       )}
       {/* KLib Reader: main menu beside the books on wide screens (design A). */}
       <div className='flex min-h-0 grow'>
-        <KLibSidebar />
+        <KLibSidebar folderActions={klibFolderActions} />
         <div className='flex min-h-0 min-w-0 grow flex-col'>
           {currentGroupPath && (
             <div
@@ -2147,7 +2654,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           )}
         </div>
       </div>
-      <KLibMenuDrawer />
+      <KLibMenuDrawer folderActions={klibFolderActions} />
       {importMenuAnchor && (
         <ImportMenuPopup
           anchor={importMenuAnchor}
@@ -2155,7 +2662,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onImportBooksFromFiles={handleImportBooksFromFiles}
           onImportPastedText={() => setShowImportPastedText(true)}
           onImportBooksFromDirectory={
-            appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
+            appService?.canReadExternalDir || klibWebFolderPicker
+              ? handleImportBooksFromDirectory
+              : undefined
           }
           onImportFromWebBrowser={isTauriAppPlatform() ? () => setShowWebSources(true) : undefined}
           onImportBookFromNovelUrl={
@@ -2163,6 +2672,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }
           onOpenCatalogManager={handleShowOPDSDialog}
           onOpenFeeds={handleShowFeeds}
+          onImportReadEraBackup={handleImportReadEraBackup}
         />
       )}
       <NowPlayingBar isSelectMode={isSelectMode} />
@@ -2197,6 +2707,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       <ReadingStatsDialog />
       <VocabularyDialog />
       <QuotesDialog />
+      <FolderManager
+        places={klibPlaces}
+        onOpenFile={klibOpenFile}
+        onPickFolder={klibPickManagedFolder}
+        onRemoveBooks={klibRemoveBooks}
+        prepareFolder={klibPrepareFolder}
+      />
+      <KLibCopyPrompt onPickCopyFolder={pickKLibCopyFolder} />
+      <ReadEraImportProgress />
+      <ReadEraImportSummaryDialog />
       <KeyboardShortcutsHelp />
       <LocalSendManager />
       <UpdaterWindow />
@@ -2232,7 +2752,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             void setAutoImportFolder(path, true, flatten)
           }
           onPickDirectory={pickImportDirectory}
-          onCancel={() => setImportFromFolderState(null)}
+          canReadInPlace={isTauriAppPlatform()}
+          onCancel={() => {
+            klibFindBooksRef.current = false;
+            setImportFromFolderState(null);
+          }}
           onConfirm={(result) => {
             setImportFromFolderState(null);
             // Remember the folder + filters for next time. Done here
@@ -2262,7 +2786,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 result.readInPlace ? '1' : '0',
               );
             }
-            void runFolderImport(result);
+            const klibShowFolder = klibFindBooksRef.current && result.readInPlace;
+            klibFindBooksRef.current = false;
+            void runFolderImport(result).then(() => {
+              if (klibShowFolder && result.directory) {
+                navigateToLibrary(router, klibFolderParams(result.directory));
+              }
+            });
           }}
         />
       )}

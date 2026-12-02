@@ -13,6 +13,7 @@ import { useClipUrlIngress } from '@/hooks/useClipUrlIngress';
 import { useRestoreLibraryOnRelaunch } from '@/hooks/useRestoreLibraryOnRelaunch';
 import { useSettingsStore } from '@/store/settingsStore';
 import { checkForAppUpdates, checkAppReleaseNotes } from '@/helpers/updater';
+import { KLIB_UPDATER_ENABLED } from '@/klib';
 import { tauriHandleSetAlwaysOnTop } from '@/utils/window';
 import ClipSignInAlert from '@/components/ClipSignInAlert';
 import Reader from './components/Reader';
@@ -36,7 +37,8 @@ export default function Page() {
     const doCheckAppUpdates = async () => {
       if (appService?.hasUpdater && settings.autoCheckUpdates) {
         await checkForAppUpdates(_, true, settings.updateChannel);
-      } else if (appService?.hasUpdater === false) {
+      } else if (appService?.hasUpdater === false && KLIB_UPDATER_ENABLED) {
+        // KLib: no "What's New" from Readest's release notes.
         checkAppReleaseNotes();
       }
     };

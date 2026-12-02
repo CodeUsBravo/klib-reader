@@ -99,6 +99,7 @@ import {
 import { getCurrentRendererLayout, useDuoPose } from '@/hooks/useDuoPose';
 import { applyRendererLayout } from '@/utils/duo';
 import { getLockedPanX } from '../utils/lockedPan';
+import { setKLibPdfCrop } from '@/services/klib/pdfCrop';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TransformContext } from '@/services/transformers/types';
@@ -142,6 +143,11 @@ import TableViewer from './TableViewer';
 import ExternalLinkConfirm from './ExternalLinkConfirm';
 import { getTTSMiniPlayerClearance } from '../utils/ttsMiniPlayerPosition';
 import { getDrawingDockClearance } from '../utils/drawingDock';
+import {
+  mountKLibPageNotes,
+  refreshKLibPageNotes,
+  setKLibPageNotesEnabled,
+} from '../utils/klibPageNotes';
 
 declare global {
   interface Window {
@@ -710,6 +716,18 @@ const FoliateViewer: React.FC<{
         const view = viewRef.current;
         if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight);
         mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage));
+        // KLib Reader: footnotes at the bottom of the page, as on paper.
+        if (view) {
+          mountKLibPageNotes(
+            detail.doc,
+            {
+              book: view.book,
+              resolveNavigation: (href: string) => view.resolveNavigation(href),
+              sectionIndex: detail.index,
+            },
+            viewSettings.klibPageNotes !== false,
+          );
+        }
       }
 
       getLoadedFonts().forEach((font) => {
@@ -932,6 +950,12 @@ const FoliateViewer: React.FC<{
 
   const docRelocateHandler = (event: Event) => {
     const detail = (event as CustomEvent).detail;
+    // KLib Reader: lay the page notes out again if the pages moved.
+    refreshKLibPageNotes(
+      (viewRef.current?.renderer?.getContents?.() ?? [])
+        .map(({ doc }) => doc)
+        .filter((doc): doc is Document => !!doc),
+    );
     if (detail.reason !== 'scroll' && detail.reason !== 'page') return;
 
     // First user-initiated navigation after a deep-link landing — promote
@@ -1128,6 +1152,8 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
+      // KLib Reader: crop the PDF pages' white margins when the reader asked.
+      setKLibPdfCrop(bookDoc, !!viewSettings.klibPdfCrop);
       await view.open(bookDoc);
       // make sure we can listen renderer events after opening book
       viewRef.current = view;
@@ -1513,6 +1539,14 @@ const FoliateViewer: React.FC<{
     viewSettings?.invertImgColorInDark,
     viewSettings?.applyThemeToPDF,
   ]);
+
+  // KLib Reader: footnotes at the bottom of the page, turned on or off.
+  useEffect(() => {
+    const docs = (viewRef.current?.renderer?.getContents?.() ?? [])
+      .map(({ doc }) => doc)
+      .filter((doc): doc is Document => !!doc);
+    setKLibPageNotesEnabled(docs, viewSettings?.klibPageNotes !== false);
+  }, [viewSettings?.klibPageNotes]);
 
   useEffect(() => {
     const contents = viewRef.current?.renderer?.getContents?.() || [];

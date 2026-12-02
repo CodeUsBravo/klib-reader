@@ -317,7 +317,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 shareEnabled={shareEnabled}
                 onEdit={handleBookMetadataUpdate ? handleEditMetadata : undefined}
                 onRefreshMetadata={
-                  handleBookMetadataUpdate && appService && !isLoading
+                  // KLib Reader: an audiobook has no book file to read these from.
+                  handleBookMetadataUpdate && appService && !isLoading && book.format !== 'AUDIO'
                     ? handleRefreshMetadata
                     : undefined
                 }
@@ -328,8 +329,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
                 onDownload={handleBookDownload ? handleRedownload : undefined}
                 onUpload={handleBookUpload ? handleReupload : undefined}
-                onShare={handleShare}
-                onExport={handleBookExport}
+                onShare={book.format === 'AUDIO' ? undefined : handleShare}
+                onExport={book.format === 'AUDIO' ? undefined : handleBookExport}
                 onDownloadOffline={
                   handleBookOfflineDownload && isAbsOfflineCapable(book)
                     ? handleOfflineDownload

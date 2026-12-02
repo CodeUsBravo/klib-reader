@@ -54,6 +54,9 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '17'
+          # Keep Gradle and its downloads between runs, so a build needs less
+          # from services.gradle.org (which sometimes times out).
+          cache: 'gradle'
 
       - name: setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -99,6 +102,30 @@ jobs:
           pnpm tauri android init
           git checkout .
 
+          # The new project comes with Tauri's own logo as the launcher icon;
+          # put KLib's in its place (the round, legacy and adaptive foreground
+          # pictures). The adaptive icon's layout, navy background and themed
+          # (monochrome) picture are KLib's files in git, restored above.
+          for dir in src-tauri/icons/android/mipmap-*dpi; do
+            res="src-tauri/gen/android/app/src/main/res/$(basename "$dir")"
+            mkdir -p "$res"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png" "$dir/ic_launcher_foreground.png" "$res/"
+          done
+
+          # Download Gradle itself first, with retries: services.gradle.org
+          # sometimes times out, which used to fail the whole build.
+          sed -i 's/^networkTimeout=.*/networkTimeout=120000/' src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+          chmod +x src-tauri/gen/android/gradlew
+          for attempt in 1 2 3 4; do
+            if (cd src-tauri/gen/android && ./gradlew --version > /dev/null); then break; fi
+            if [ "$attempt" = 4 ]; then
+              echo "::error::Could not download Gradle from services.gradle.org. Use Run workflow again in a few minutes."
+              exit 1
+            fi
+            echo "Gradle download failed (attempt $attempt), trying again in 30 seconds"
+            sleep 30
+          done
+
           printf '%s' "$KEY_BASE64" | base64 -d > "$RUNNER_TEMP/klib-release.jks"
           {
             echo "keyAlias=$KEY_ALIAS"
@@ -129,6 +156,11 @@ jobs:
             tag="${GITHUB_REF_NAME}"
           else
             tag="klib-android-${VERSION}-${GITHUB_RUN_NUMBER}"
+          fi
+          # "Re-run" repeats an old build (same number, same code): say so plainly.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::Release $tag already exists. This looks like a re-run of an old build, which builds the old code again. Use Run workflow on the KLib Android page to build the latest code. (The APK of this run is still attached to it above.)"
+            exit 1
           fi
           gh release create "$tag" "$APK" \
             --target "$GITHUB_SHA" \

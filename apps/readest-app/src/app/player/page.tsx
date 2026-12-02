@@ -14,6 +14,7 @@ import {
   openOpdsAudiobookSession,
 } from '@/services/opds/openOpdsAudiobook';
 import { openBookOrbitAudiobookSession } from '@/services/bookorbit/openBookOrbitAudiobook';
+import { KLibAudioMissingError, openKLibAudiobookSession } from '@/services/klib/openKLibAudiobook';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { useEnv } from '@/context/EnvContext';
@@ -167,6 +168,27 @@ const PlayerRoute = () => {
           // straight from the catalog's acquisition links (#6224).
           // BookOrbit's own audiobook API carries chapters, byte ranges and a
           // shared listening position; OPDS can express none of that (#6224).
+          // KLib Reader: an audiobook on the device plays from its own files.
+          if (resolvedBook.format === 'AUDIO') {
+            try {
+              return {
+                result: await openKLibAudiobookSession({
+                  appService: activeAppService,
+                  book: resolvedBook,
+                }),
+              };
+            } catch (error) {
+              if (error instanceof KLibAudioMissingError) {
+                eventDispatcher.dispatch('toast', {
+                  type: 'error',
+                  message: _('The audio files of this audiobook were moved or deleted'),
+                  timeout: 5000,
+                });
+                return { result: null };
+              }
+              throw error;
+            }
+          }
           if (resolvedBook.format === 'BOOKORBIT') {
             try {
               return {

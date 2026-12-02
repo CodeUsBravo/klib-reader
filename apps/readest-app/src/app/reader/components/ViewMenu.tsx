@@ -28,7 +28,15 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
-import { useBookConfig, useBookData } from '@/store/bookDataStore';
+import { useBookConfig, useBookData, useBookDataStore } from '@/store/bookDataStore';
+import { getKLibPdfDocument } from '@/services/klib/pdfCrop';
+import {
+  getKLibSplitPlan,
+  klibSplitMove,
+  makeKLibSplitPlan,
+  type KLibSplitEntry,
+  type KLibSplitPdf,
+} from '@/services/klib/pdfSplit';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCloudSyncStatus } from '@/hooks/useCloudSyncStatus';
@@ -100,6 +108,8 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const [keepCoverSpread, setKeepCoverSpread] = useState(viewSettings!.keepCoverSpread!);
   const [applyThemeToPDF, setApplyThemeToPDF] = useState(viewSettings!.applyThemeToPDF!);
   const [rtlSpread, setRtlSpread] = useState(bookData?.bookDoc?.dir === 'rtl');
+  const [klibPdfCrop, setKLibPdfCrop] = useState(!!viewSettings!.klibPdfCrop);
+  const [klibPdfSplit, setKLibPdfSplit] = useState(!!viewSettings!.klibPdfSplit);
 
   const zoomIn = () => setZoomLevel((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM_LEVEL));
   const zoomOut = () => setZoomLevel((prev) => Math.max(prev - ZOOM_STEP, MIN_ZOOM_LEVEL));
@@ -313,6 +323,42 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepCoverSpread]);
 
+  // KLib Reader: the reader lays a page out at its size when it loads, so a
+  // new crop takes a new viewer.
+  useEffect(() => {
+    if (klibPdfCrop === !!viewSettings.klibPdfCrop) return;
+    saveViewSettings(envConfig, bookKey, 'klibPdfCrop', klibPdfCrop, true, false).then(() =>
+      recreateViewer(envConfig, bookKey),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [klibPdfCrop]);
+
+  // KLib Reader: split two-page scans. The pages are numbered anew, so the
+  // place moves to the same scan (and half) in the new numbering.
+  useEffect(() => {
+    if (klibPdfSplit === !!viewSettings.klibPdfSplit) return;
+    const book = bookData?.bookDoc;
+    (async () => {
+      const index = getProgress(bookKey)?.index;
+      if (book && typeof index === 'number') {
+        let next: KLibSplitEntry[] | null = null;
+        const pdf = klibPdfSplit ? getKLibPdfDocument(book) : null;
+        if (pdf) {
+          next = await makeKLibSplitPlan(pdf as unknown as KLibSplitPdf, book.dir === 'rtl').catch(
+            () => null,
+          );
+        }
+        const moved = klibSplitMove(getKLibSplitPlan(book), next, index);
+        useBookDataStore
+          .getState()
+          .setConfig(bookKey, { location: `epubcfi(/6/${(moved + 1) * 2})` });
+      }
+      await saveViewSettings(envConfig, bookKey, 'klibPdfSplit', klibPdfSplit, true, false);
+      recreateViewer(envConfig, bookKey);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [klibPdfSplit]);
+
   useEffect(() => {
     const bookDoc = bookData?.bookDoc;
     if (!bookDoc || rtlSpread === (bookDoc.dir === 'rtl')) return;
@@ -510,6 +556,20 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               // would strand the reader on one page.
               disabled={isScrolledMode && scrolledDirection === 'horizontal'}
             />
+            {bookData.book?.format === 'PDF' && (
+              <>
+                <MenuItem
+                  label={_('Crop Margins')}
+                  toggled={klibPdfCrop}
+                  onClick={() => setKLibPdfCrop(!klibPdfCrop)}
+                />
+                <MenuItem
+                  label={_('Split Two-Page Scans')}
+                  toggled={klibPdfSplit}
+                  onClick={() => setKLibPdfSplit(!klibPdfSplit)}
+                />
+              </>
+            )}
           </>
           <hr aria-hidden='true' className='border-base-300 my-1' />
         </>

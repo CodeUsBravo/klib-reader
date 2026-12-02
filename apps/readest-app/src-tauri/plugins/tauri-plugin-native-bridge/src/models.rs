@@ -361,6 +361,11 @@ pub struct ShowLookupPopoverRequest {
     /// iOS only. Omitted by older clients to keep the compact presentation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full_screen: Option<bool>,
+    /// KLib Reader, Android only: `"translate"` sends the text to a
+    /// translation app (the one picked before), `"translate-choose"` asks
+    /// which one first; neither changes the remembered dictionary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
 }
 
 /// Android: an app that handles `ACTION_PROCESS_TEXT`, for the lookup app picker.

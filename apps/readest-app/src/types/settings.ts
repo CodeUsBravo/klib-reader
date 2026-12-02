@@ -63,6 +63,8 @@ export const LibraryGroupByType = {
   Tag: 'tag',
   Subject: 'subject',
   Status: 'status',
+  // KLib Reader: books read in place, by the folder they are in (Folders, Downloads).
+  Folder: 'folder',
 } as const;
 
 export type LibraryGroupByType = (typeof LibraryGroupByType)[keyof typeof LibraryGroupByType];
@@ -553,6 +555,21 @@ export interface SystemSettings {
   swipeBrightnessGesture: boolean;
   /** KLib Reader: extra darkening below the lowest brightness, 0-80 (%). Per device. */
   klibExtraDim?: number;
+  /**
+   * KLib Reader: books and audiobooks the reader imports are read where they
+   * are, with no copy, whenever the file has a real path (services/klib/importCopies.ts).
+   * Unset means on.
+   */
+  klibReadInPlace?: boolean;
+  /** KLib Reader: ask before an import makes a copy of a file. Unset means ask. */
+  klibAskBeforeCopy?: boolean;
+  /**
+   * KLib Reader: the folder copies are saved in, as ordinary files read from
+   * there. Unset or empty keeps them in KLib's own library storage. Per device.
+   */
+  klibCopyFolder?: string;
+  /** KLib Reader: folders added to the Folder Manager's places. Per device. */
+  klibFolderPlaces?: string[];
   hardwarePageTurner: HardwarePageTurnerSettings;
   /**
    * Replay a connected controller's buttons and sticks as key events in the

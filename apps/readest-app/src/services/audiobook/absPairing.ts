@@ -39,6 +39,8 @@ export const listPairableAbsBooks = (library: Book[]): Book[] =>
     .filter(
       (book) =>
         isAudiobook(book) &&
+        // KLib Reader: an audiobook on the device pairs through "From files".
+        book.format !== 'AUDIO' &&
         !book.deletedAt &&
         book.absMediaType !== 'podcast' &&
         !isAbsBookOrphaned(book),

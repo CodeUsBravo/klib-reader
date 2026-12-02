@@ -636,7 +636,7 @@ export async function importBook(
         // the TXT conversion above; the conversion stays silent — no UI, no
         // new strings — consistent with how the Send inbox already converts
         // documents through the same worker.
-        if (/\.(docx|rtf)$/i.test(filename)) {
+        if (/\.(docx?|rtf)$/i.test(filename)) {
           // Fall back to a managed copy: the reader can only open the
           // converted EPUB, so an in-place binding to the source document
           // would be unreadable.
@@ -659,7 +659,7 @@ export async function importBook(
           try {
             const bytes = await fileobj.arrayBuffer();
             const { file: convertedFile } = await convertToEpubWithWorker({
-              kind: /\.docx$/i.test(filename) ? 'docx' : 'rtf',
+              kind: /\.docx$/i.test(filename) ? 'docx' : /\.doc$/i.test(filename) ? 'doc' : 'rtf',
               bytes,
               fileName: filename,
             });
@@ -698,7 +698,7 @@ export async function importBook(
         // TXT/DOCX/RTF fileobj was converted in memory above, so the bytes at
         // `path` are still the original document — don't hand those to the
         // path-based native parsers.
-        if (typeof file === 'string' && !/(\.txt|\.docx|\.rtf)$/i.test(filename)) {
+        if (typeof file === 'string' && !/(\.txt|\.docx?|\.rtf)$/i.test(filename)) {
           const nativePdf = await tryNativeParsePdf(file, fileobj, osPlatform);
           if (nativePdf) {
             nativeBookDoc = nativePdf.bookDoc;
@@ -916,7 +916,7 @@ export async function importBook(
       (!(await fs.exists(bookFilename, 'Books')) ||
         (overwrite && file !== `${await fs.getPrefix('Books')}/${bookFilename}`));
     if (willWriteBookFile && fileobj) {
-      if (/(\.txt|\.docx|\.rtf)$/i.test(filename)) {
+      if (/(\.txt|\.docx?|\.rtf)$/i.test(filename)) {
         // The import converted fileobj in memory; the file at `path` still
         // holds the original document, so write the EPUB bytes — never copy
         // the source path into Books.

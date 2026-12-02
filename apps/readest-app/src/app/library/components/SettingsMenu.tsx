@@ -42,6 +42,7 @@ import Menu from '@/components/Menu';
 import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 import { type AppLockDialogMode, useAppLockStore } from '@/store/appLockStore';
 import { KLIB_SOURCE_URL } from '@/klib';
+import { useKLibCopyPrompt } from '@/store/klibCopyPromptStore';
 
 interface SettingsMenuProps {
   onPullLibrary: (fullRefresh?: boolean, verbose?: boolean) => void;
@@ -394,6 +395,14 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
           onClick={toggleOpenLastBooks}
         />
       )}
+      {/* KLib Reader: read books in place, ask before copies, where copies go. */}
+      <MenuItem
+        label={_('Book Files and Copies')}
+        onClick={() => {
+          useKLibCopyPrompt.getState().openSettings();
+          setIsDropdownOpen?.(false);
+        }}
+      />
       <hr aria-hidden='true' className='border-base-200 my-1' />
       {appService?.hasWindow && (
         <MenuItem

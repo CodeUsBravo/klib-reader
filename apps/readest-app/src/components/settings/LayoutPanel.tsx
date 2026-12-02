@@ -48,6 +48,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   const [textIndent, setTextIndent] = useState(viewSettings.textIndent!);
   const [fullJustification, setFullJustification] = useState(viewSettings.fullJustification);
   const [hyphenation, setHyphenation] = useState(viewSettings.hyphenation);
+  const [klibPageNotes, setKLibPageNotes] = useState(viewSettings.klibPageNotes !== false);
   const [marginTopPx, setMarginTopPx] = useState(viewSettings.marginPx || viewSettings.marginTopPx);
   const [marginBottomPx, setMarginBottomPx] = useState(viewSettings.marginBottomPx);
   const [marginLeftPx, setMarginLeftPx] = useState(viewSettings.marginLeftPx);
@@ -200,6 +201,12 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     saveViewSettings(envConfig, bookKey, 'hyphenation', hyphenation);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hyphenation]);
+
+  useEffect(() => {
+    if (klibPageNotes === (viewSettings.klibPageNotes !== false)) return;
+    saveViewSettings(envConfig, bookKey, 'klibPageNotes', klibPageNotes, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [klibPageNotes]);
 
   useEffect(() => {
     if (marginTopPx === viewSettings.marginTopPx) return;
@@ -770,6 +777,16 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
           step={50}
           data-setting-id='settings.layout.maxBlockSize'
         />
+        {!bookData?.isFixedLayout && (
+          <SettingsSwitchRow
+            label={_('Footnotes at the Bottom of the Page')}
+            description={_('As in a paper book, in page view. Tap a note number to open it too.')}
+            checked={klibPageNotes}
+            disabled={!!viewSettings.scrolled || !!viewSettings.vertical}
+            onChange={() => setKLibPageNotes(!klibPageNotes)}
+            data-setting-id='settings.layout.klibPageNotes'
+          />
+        )}
       </BoxedList>
 
       <BoxedList title={_('Header & Footer')} data-setting-id='settings.layout.showHeader'>

@@ -7,6 +7,8 @@ import { detectLanguage } from '@/utils/lang';
 // branches, so dynamic imports let webpack code-split them out of the
 // extension bundle entirely.
 import { sanitizeHtml, sanitizeForParsing } from '@/utils/sanitize';
+import { rtfToHtml } from '@/services/klib/rtf';
+import { docToHtml } from '@/services/klib/doc';
 import { buildEpub } from './buildEpub';
 import { bundleAssets } from './assetBundler';
 import { generateCoverSvg } from './coverGenerator';
@@ -20,6 +22,8 @@ import type { ConvertibleMime, ConvertedBook, EpubChapter, EpubImage, TocEntry }
 export type ConvertInput =
   | { kind: 'docx'; bytes: ArrayBuffer; fileName?: string }
   | { kind: 'rtf'; bytes: ArrayBuffer; fileName?: string }
+  /** KLib Reader: old Word documents (Word 97-2003). */
+  | { kind: 'doc'; bytes: ArrayBuffer; fileName?: string }
   | { kind: 'html'; bytes: ArrayBuffer; fileName?: string }
   | { kind: 'txt'; file: File }
   | { kind: 'article'; html: string; url: string }
@@ -32,6 +36,7 @@ const MIME_TO_KIND: Record<ConvertibleMime, ConvertInput['kind']> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/rtf': 'rtf',
   'text/rtf': 'rtf',
+  'application/msword': 'doc',
   'text/html': 'html',
   'application/xhtml+xml': 'html',
   'text/plain': 'txt',
@@ -456,17 +461,6 @@ function extractHtmlTitle(html: string, fallback: string): string {
   return fallback;
 }
 
-// Best-effort RTF → plain text: drop control words, unescape hex, strip groups.
-function rtfToText(rtf: string): string {
-  return rtf
-    .replace(/\\'[0-9a-fA-F]{2}/g, ' ')
-    .replace(/\\par[d]?/g, '\n')
-    .replace(/\\[a-zA-Z]+-?\d* ?/g, '')
-    .replace(/[{}]/g, '')
-    .replace(/\r/g, '')
-    .trim();
-}
-
 function baseName(fileName: string | undefined, fallback: string): string {
   if (!fileName) return fallback;
   return fileName.replace(/\.[^.]+$/, '').trim() || fallback;
@@ -633,16 +627,34 @@ export async function convertToEpub(input: ConvertInput): Promise<ConvertedBook>
       return htmlToBook(raw, title, '', raw);
     }
     case 'rtf': {
-      const rtf = new TextDecoder('utf-8').decode(input.bytes);
-      const text = rtfToText(rtf);
-      if (!text) {
+      // KLib Reader: a full RTF reader (services/klib/rtf.ts) keeps accented
+      // letters, bold and italic, headings, and the document's title and author.
+      const { html, title, author } = rtfToHtml(input.bytes);
+      if (!html) {
         throw new ConversionError('Could not extract text from .rtf', 'parse_failed');
       }
-      const html = text
-        .split(/\n+/)
-        .map((line) => `<p>${line.replace(/[<>&]/g, ' ').trim()}</p>`)
-        .join('');
-      return htmlToBook(html, baseName(input.fileName, 'Document'), '', html);
+      return htmlToBook(html, title || baseName(input.fileName, 'Document'), author || '', html);
+    }
+    case 'doc': {
+      // KLib Reader: services/klib/doc.ts reads Word 97-2003 files (and an
+      // RTF or web page saved under .doc).
+      let doc: ReturnType<typeof docToHtml>;
+      try {
+        doc = docToHtml(input.bytes);
+      } catch (err) {
+        throw new ConversionError(
+          err instanceof Error ? err.message : `Could not parse .doc: ${String(err)}`,
+          'parse_failed',
+        );
+      }
+      const fallback = baseName(input.fileName, 'Document');
+      if (doc.isHtml) {
+        return htmlToBook(doc.html, extractHtmlTitle(doc.html, fallback), '', doc.html);
+      }
+      if (!doc.html) {
+        throw new ConversionError('Could not extract text from .doc', 'parse_failed');
+      }
+      return htmlToBook(doc.html, doc.title || fallback, doc.author || '', doc.html);
     }
     case 'article': {
       let parsed: { title?: string | null; content?: string | null; byline?: string | null } | null;

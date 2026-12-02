@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import {
   MdAlarm,
+  MdBookmarkBorder,
   MdCheck,
   MdChevronRight,
   MdGraphicEq,
@@ -31,10 +32,11 @@ import { getTTSTimeoutOptions } from '@/app/reader/components/tts/TTSPlayerSheet
 import { useCountdownLabel } from '@/app/reader/components/tts/useCountdownLabel';
 import Dialog from '@/components/Dialog';
 import Spinner from '@/components/Spinner';
+import AudioBookmarks from '@/components/klib/AudioBookmarks';
 import EpisodesView from './EpisodesView';
 import PlayerHeader from './PlayerHeader';
 
-type PlayerSubView = 'main' | 'speed' | 'timer' | 'chapters' | 'episodes';
+type PlayerSubView = 'main' | 'speed' | 'timer' | 'chapters' | 'episodes' | 'bookmarks';
 
 interface PlayerViewProps {
   book: Book;
@@ -252,7 +254,9 @@ const PlayerView = ({
         ? _('Chapters')
         : view === 'episodes'
           ? _('Episodes')
-          : _('Set Timeout');
+          : view === 'bookmarks'
+            ? _('Bookmarks')
+            : _('Set Timeout');
 
   return (
     <div className='bg-base-100 flex h-full w-full flex-col overflow-hidden'>
@@ -370,6 +374,20 @@ const PlayerView = ({
               </span>
             </button>
           )}
+          {/* KLib Reader: bookmarks in an audiobook on the device. */}
+          {book.format === 'AUDIO' && (
+            <button
+              type='button'
+              aria-label={_('Bookmarks')}
+              onClick={() => setView('bookmarks')}
+              className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
+            >
+              <MdBookmarkBorder size={iconSize18} />
+              <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
+                {_('Bookmarks')}
+              </span>
+            </button>
+          )}
           {episodeId && (
             <button
               type='button'
@@ -449,6 +467,13 @@ const PlayerView = ({
               );
             })}
           </div>
+        )}
+        {view === 'bookmarks' && (
+          <AudioBookmarks
+            bookHash={book.hash}
+            controller={controller}
+            onPlay={() => setView('main')}
+          />
         )}
         {view === 'episodes' &&
           (episodesData ? (

@@ -72,6 +72,7 @@ export const BOOKSHELF_GROUP_LABELS: Record<LibraryGroupByType, string> = {
   tag: _('Tags'),
   subject: _('Subjects'),
   status: _('Status'),
+  folder: _('Folders'),
 };
 const ruleSchema: z.ZodType<BookshelfRule> = z
   .object({

@@ -27,6 +27,7 @@ import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
 import { getBookTags, getProgressPercentage } from '../utils/libraryUtils';
 import ReadingProgress from './ReadingProgress';
 import BookCover from '@/components/BookCover';
+import { klibBookFormatLabel } from '@/services/klib/audiobooks';
 
 interface BookItemProps {
   book: Book;
@@ -99,7 +100,7 @@ const BookItem: React.FC<BookItemProps> = ({
     const parts = (book.filePath || '').split(/[\\/]/).filter(Boolean);
     return parts.length > 1 ? parts[parts.length - 2] : '';
   })();
-  const fileDetails = [book.format, folderName].filter(Boolean).join(' · ');
+  const fileDetails = [klibBookFormatLabel(book), folderName].filter(Boolean).join(' · ');
   const progressPercent = mode === 'list' ? getProgressPercentage(book) : null;
   // Synced rows may carry untrimmed or duplicate tags; show each tag once.
   const tags = getBookTags(book);
