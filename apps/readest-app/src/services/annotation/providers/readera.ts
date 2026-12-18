@@ -18,6 +18,11 @@ export interface ReadEraConversionResult {
   total: number;
   /** The reading position from the backup, as a CFI, when it could be resolved. */
   location?: string;
+  /**
+   * KLib Reader: ids of the notes of a reflowable book that went to the start
+   * of their chapter for want of a better place.
+   */
+  unplaced?: Set<string>;
 }
 
 /**
@@ -224,6 +229,7 @@ export const convertReadEraDocToBookNotes = async (
   const paged = sections.length > 0 && !sections.some((section) => section.cfi);
   const notes: BookNote[] = [];
   let unmatched = 0;
+  const unplaced = new Set<string>();
 
   const docCache = new Map<number, Document | null>();
   const loadSectionDoc = async (index: number): Promise<Document | null> => {
@@ -281,6 +287,7 @@ export const convertReadEraDocToBookNotes = async (
       // A page-only locator has no finer anchor to lose: the page it named is
       // exactly where it pointed.
       if (note.position?.xPath) unmatched += 1;
+      if (!paged) unplaced.add(`readera-${note.uri}`);
     }
 
     notes.push({
@@ -312,5 +319,5 @@ export const convertReadEraDocToBookNotes = async (
     location ??= reflowable ? undefined : sectionStartCfi(positionIndex, section);
   }
 
-  return { notes, unmatched, total: entries.length, location };
+  return { notes, unmatched, total: entries.length, location, unplaced };
 };

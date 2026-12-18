@@ -18,7 +18,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
-  LibraryViewModeType,
+  LibraryLayoutType,
   LibraryGroupByType,
   LibraryMetadataSortByType,
   LibrarySortByType,
@@ -107,6 +107,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const viewOptions = [
     { label: _('List'), value: 'list' },
     { label: _('Grid'), value: 'grid' },
+    { label: _('Masonry'), value: 'masonry' },
   ];
 
   const groupByOptions = Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({
@@ -114,7 +115,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
     label: _(label),
   }));
 
-  const handleSetViewMode = async (value: LibraryViewModeType) => {
+  const handleSetViewMode = async (value: LibraryLayoutType) => {
     await saveSysSettings(envConfig, 'libraryViewMode', value);
 
     const params = new URLSearchParams(window.location.search);
@@ -266,7 +267,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
           label={option.label}
           buttonClass='min-h-8 py-1!'
           toggled={viewMode === option.value}
-          onClick={() => handleSetViewMode(option.value as LibraryViewModeType)}
+          onClick={() => handleSetViewMode(option.value as LibraryLayoutType)}
           transient
         />
       ))}

@@ -122,11 +122,11 @@ const parseAudio = async (source: KLibAudioSource, file: File): Promise<ParsedAu
 };
 
 const trackOrder = (a: ParsedAudio, b: ParsedAudio): number => {
-  const discA = a.metadata.common.disk?.no ?? 0;
-  const discB = b.metadata.common.disk?.no ?? 0;
+  const discA = a.metadata.common.discNumber ?? 0;
+  const discB = b.metadata.common.discNumber ?? 0;
   if (discA !== discB) return discA - discB;
-  const trackA = a.metadata.common.track?.no ?? 0;
-  const trackB = b.metadata.common.track?.no ?? 0;
+  const trackA = a.metadata.common.trackNumber ?? 0;
+  const trackB = b.metadata.common.trackNumber ?? 0;
   if (trackA && trackB && trackA !== trackB) return trackA - trackB;
   return collator.compare(a.source.name, b.source.name);
 };
@@ -217,11 +217,11 @@ export const readKLibAudioSeries = (
     const seriesIndex = parseSeriesNumber(part) ?? (part ? undefined : parsed?.seriesIndex);
     return { series: part ? series : (parsed?.series ?? series), seriesIndex };
   }
-  const { movement, movementIndex, grouping } = metadata.common;
+  const { movement, movementNumber, grouping } = metadata.common;
   if (movement?.trim()) {
     return {
       series: movement.trim(),
-      seriesIndex: movementIndex?.no != null ? movementIndex.no : undefined,
+      seriesIndex: movementNumber ?? undefined,
     };
   }
   return parseKLibSeriesText(grouping);
@@ -342,9 +342,9 @@ export const importKLibAudiobook = async (
         // A folder picked or dropped in the web version: its name.
         !single ? baseName(parentOf(klibRelativePath(first.source.file)) ?? '') : undefined,
       ) || withoutExt(first.source.name);
-    const author = firstText(tags.albumartist, tags.artist, tags.composer?.[0]) ?? '';
+    const author = firstText(tags.albumArtist, tags.artist, tags.composers?.[0]) ?? '';
     const series = readKLibAudioSeries(first.metadata);
-    const narrator = firstText(tags.composer?.find((name) => name.trim() !== author));
+    const narrator = firstText(tags.composers?.find((name) => name.trim() !== author));
 
     const sourcePaths = sources
       .map((source) => source.path)
@@ -395,11 +395,11 @@ export const importKLibAudiobook = async (
         author,
         language: tags.language ?? '',
         ...(tags.year ? { published: String(tags.year) } : {}),
-        ...(tags.label?.[0] ? { publisher: tags.label[0] } : {}),
-        ...(firstText(tags.description?.[0], tags.comment?.[0]?.text)
-          ? { description: firstText(tags.description?.[0], tags.comment?.[0]?.text) }
+        ...(tags.labels?.[0] ? { publisher: tags.labels[0] } : {}),
+        ...(firstText(tags.description?.[0], tags.comments?.[0]?.text)
+          ? { description: firstText(tags.description?.[0], tags.comments?.[0]?.text) }
           : {}),
-        ...(tags.genre?.length ? { subject: tags.genre } : {}),
+        ...(tags.genres?.length ? { subject: tags.genres } : {}),
         ...(series ? { series: series.series } : {}),
         ...(series?.seriesIndex !== undefined ? { seriesIndex: series.seriesIndex } : {}),
       },

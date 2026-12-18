@@ -6,6 +6,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { parseWebViewInfo } from '@/utils/ua';
 import { handleGlobalError } from '@/utils/error';
+import { KLIB_SOURCE_URL } from '@/klib';
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -121,7 +122,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           <div className='border-base-300 mt-8 border-t pt-6'>
             <p className='text-base-content/60 text-sm'>
               {_('Need help?')}{' '}
-              <a href='mailto:support@readest.com' className='link link-primary'>
+              <a href={`${KLIB_SOURCE_URL}/issues`} className='link link-primary'>
                 {_('Contact Support')}
               </a>
             </p>

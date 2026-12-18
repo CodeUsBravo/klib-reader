@@ -1,5 +1,4 @@
 import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
-import { getRuntimeConfig } from '@/services/runtimeConfig';
 import { isCJKEnv } from '@/utils/misc';
 import { getFilename } from '@/utils/path';
 import { md5Fingerprint } from '@/utils/md5';
@@ -38,31 +37,25 @@ const getAdditionalBasicFontLinks = () => `
     .join('&')}&display=swap" crossorigin="anonymous">
 `;
 
-// CJK bundles Readest serves itself. The default CDN only answers CORS for
-// readest.com origins, so a self-hosted deployment on a custom domain gets each
-// of these blocked unless it points FONT_BASE_URL at a host it controls (#5550).
-const hostedCJKFonts = [
-  'Huiwen-MinchoGBK',
-  'KingHwa_OldSong',
-  'Source Han Serif CN',
-  'GuanKiapTsingKhai-T',
+// KLib Reader: CJK fonts from the Chinese Web Fonts project (npm @chinese-fonts,
+// MIT), served by jsDelivr, in place of the copies on Readest's own storage.
+// Each stylesheet declares the family named beside it (CJK_SERIF_FONTS in
+// services/constants.ts uses the same names).
+const klibCJKFontSheets = [
+  // Huiwen-mincho
+  'https://cdn.jsdelivr.net/npm/@chinese-fonts/hwmct@3.0.0/dist/%E6%B1%87%E6%96%87%E6%98%8E%E6%9C%9D%E4%BD%93/result.css',
+  // KingHwa_OldSong
+  'https://cdn.jsdelivr.net/npm/@chinese-fonts/jhlst@3.0.0/dist/%E4%BA%AC%E8%8F%AF%E8%80%81%E5%AE%8B%E4%BD%93v2_002/result.css',
+  // Source Han Serif CN VF
+  'https://cdn.jsdelivr.net/npm/@chinese-fonts/syst@3.0.0/dist/SourceHanSerifCN/result.css',
 ];
 
-const DEFAULT_FONT_BASE_URL = 'https://storage.readest.com/public/font/dist';
-
-const getFontBaseUrl = () =>
-  (getRuntimeConfig()?.fontBaseUrl || DEFAULT_FONT_BASE_URL).replace(/\/+$/, '');
-
 const getAdditionalCJKFontLinks = () => {
-  const fontBaseUrl = getFontBaseUrl();
   return `
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans-webfont@1.0.4/misans-l3/misans-l3/result.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lxgw-wenkai-screen-web/1.520.0/lxgwwenkaigbscreen/result.css" crossorigin="anonymous" />
-  ${hostedCJKFonts
-    .map(
-      (family) =>
-        `<link rel='stylesheet' href='${fontBaseUrl}/${encodeURIComponent(family)}/result.css' crossorigin="anonymous" />`,
-    )
+  ${klibCJKFontSheets
+    .map((href) => `<link rel='stylesheet' href='${href}' crossorigin="anonymous" />`)
     .join('\n  ')}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${cjkGoogleFonts
     .map(
@@ -287,6 +280,10 @@ export function createFontCSS(font: CustomFont): string {
   const fontStyle = font.style || 'normal';
   const fontWeight = font.weight || 400;
   const variable = font.variable || false;
+  // A variable font leaves its weight to the font's own axis range. Its style
+  // is still named when it is not upright: an italic variable file imported
+  // next to the roman one of the same family is otherwise a second upright
+  // face, and whichever mounts last renders both styles (#8851).
   if (!font.blobUrl) {
     throw new Error(`Blob URL not available for font: ${font.name}`);
   }
@@ -294,7 +291,7 @@ export function createFontCSS(font: CustomFont): string {
   const css = `
     @font-face {
       font-family: "${fontFamily}";
-      ${variable ? '' : `font-style: ${fontStyle};`}
+      ${variable && fontStyle === 'normal' ? '' : `font-style: ${fontStyle};`}
       ${variable ? '' : `font-weight: ${fontWeight};`}
       src: url("${font.blobUrl}") format("${cssFormat}");
       font-display: swap;

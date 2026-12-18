@@ -39,6 +39,13 @@ interface VocabularyStore {
   ensureEntry(word: string, lang: string): string;
   setState(id: string, state: VocabularyState): void;
   setHint(id: string, hint: string): void;
+  /** KLib Reader: the reader's own note on the word; empty removes it. */
+  setNote(id: string, note: string): void;
+  /**
+   * KLib Reader: give sentences a place in their book (`cfi`), matched by book
+   * and sentence. Like a lookup, it doesn't move modifiedAt.
+   */
+  placeOccurrences(places: { id: string; bookHash: string; sentence: string; cfi: string }[]): void;
   remove(id: string): void;
   /** Create or update many words in one change, as edits (they sync). */
   importWords(items: VocabularyImport[]): void;
@@ -187,32 +194,71 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
         return trimmed ? { ...rest, hint: trimmed } : rest;
       }),
 
+    setNote: (id, note) =>
+      update(id, (e) => {
+        const trimmed = note.trim();
+        const { note: _old, ...rest } = e;
+        return trimmed ? { ...rest, note: trimmed } : rest;
+      }),
+
+    placeOccurrences: (places) => {
+      const { entries } = get();
+      const changed = new Map<string, VocabularyEntry>();
+      for (const { id, bookHash, sentence, cfi } of places) {
+        const entry = changed.get(id) ?? entries[id];
+        if (!entry || entry.deletedAt) continue;
+        let hit = false;
+        const occurrences = entry.occurrences.map((o) => {
+          if (o.cfi || o.bookHash !== bookHash || o.sentence !== sentence) return o;
+          hit = true;
+          return { ...o, cfi };
+        });
+        if (hit) changed.set(id, { ...entry, occurrences, dirty: true });
+      }
+      if (changed.size) put([...changed.values()]);
+    },
+
     remove: (id) =>
       update(id, (e) => {
-        const { hint: _hint, ...rest } = e;
+        const { hint: _hint, note: _note, ...rest } = e;
         return { ...rest, state: 'none', occurrences: [], deletedAt: Date.now() };
       }),
 
     importWords: (items) => {
       const now = Date.now();
-      const next: VocabularyEntry[] = [];
-      for (const { word, lang, state, hint } of items) {
+      const next = new Map<string, VocabularyEntry>();
+      for (const { word, lang, state, hint, note, occurrences, createdAt } of items) {
         const key = normalizeWordKey(word);
         if (!key) continue;
-        const current = get().entries[entryId(lang, key)];
-        const base = current && !current.deletedAt ? current : freshEntry(word, lang, key, now);
+        const id = entryId(lang, key);
+        // Two items for one word (a case variant) build on each other.
+        const current = next.get(id) ?? get().entries[id];
+        let base = current && !current.deletedAt ? current : freshEntry(word, lang, key, now);
+        // KLib Reader: a ReadEra word brings its note, sentences and first date.
+        if (createdAt && createdAt < base.createdAt) base = { ...base, createdAt };
+        if (occurrences?.length) {
+          // A sentence first kept without its book (the book wasn't in the
+          // library then) gives way to the same sentence with its book.
+          const withBook = new Set(occurrences.filter((o) => o.bookHash).map((o) => o.sentence));
+          base = {
+            ...base,
+            occurrences: base.occurrences.filter((o) => o.bookHash || !withBook.has(o.sentence)),
+          };
+          base = occurrences.reduce(addOccurrence, base);
+        }
         // Imports only move a word up: a plan made before the word moved up
         // (Sync and an import running together) must not undo it.
         const raise = state && STATE_RANK[state] > STATE_RANK[base.state];
-        next.push({
+        next.set(id, {
           ...base,
           ...(raise ? { state } : {}),
           ...(hint ? { hint } : {}),
+          ...(note?.trim() && !base.note ? { note: note.trim() } : {}),
           modifiedAt: now,
           dirty: true,
         });
       }
-      if (next.length) put(next);
+      if (next.size) put([...next.values()]);
     },
 
     applyRemote: (remote) => {

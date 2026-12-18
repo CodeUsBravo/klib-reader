@@ -18,6 +18,11 @@ vi.mock('@/utils/access', async (orig) => ({
   getAccessToken: m.getAccessToken,
   getSubscriptionPlan: m.getSubscriptionPlan,
 }));
+// KLib Reader hides Readest Voice (klib.ts); these tests cover the upstream provider.
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_READEST_VOICE_ENABLED: true,
+}));
 
 import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import {

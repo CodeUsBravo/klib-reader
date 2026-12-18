@@ -23,6 +23,7 @@ import {
   isTranslateInAppSupported,
 } from '@/services/dictionaries/systemDictionary';
 import { eventDispatcher } from '@/utils/event';
+import { decodeTranslatedText } from '@/app/reader/utils/translationMarkup';
 
 const notSupportedLangs = [''];
 
@@ -142,10 +143,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           throw new Error('No translation found');
         }
 
-        // Decode provider entities once while keeping any markup literal.
-        const decoder = document.createElement('textarea');
-        decoder.innerHTML = translatedText.replaceAll('<', '&lt;');
-        setTranslation(decoder.value);
+        setTranslation(decodeTranslatedText(translatedText));
         if (sourceLang === 'AUTO' && detectedSource) {
           setDetectedSourceLang(detectedSource);
         }

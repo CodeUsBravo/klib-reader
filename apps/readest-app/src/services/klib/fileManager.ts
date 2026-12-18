@@ -232,6 +232,20 @@ export const klibBookPaths = (book: Book): string[] => {
   return paths.filter((path): path is string => !!path && !path.includes('://'));
 };
 
+/**
+ * The file on this device a library book is read from in place (the first
+ * track of an audiobook), or null for a copy KLib keeps itself or a stream.
+ */
+export const klibBookLocalFile = (book: Book): string | null => {
+  const path = book.filePath;
+  return path && !path.includes('://') ? path : null;
+};
+
+/** Whether the book is one file that can be renamed, moved or copied (not an audiobook of several tracks). */
+export const klibBookIsOneFile = (book: Book): boolean =>
+  !!klibBookLocalFile(book) &&
+  (book.format !== 'AUDIO' || (book.klibAudio?.files.length ?? 1) <= 1);
+
 /** The library's books read from `path` or from inside it. */
 export const klibBooksAt = (library: Book[], path: string): Book[] =>
   library.filter(

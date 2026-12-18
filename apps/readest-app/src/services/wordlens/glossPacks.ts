@@ -1,4 +1,5 @@
 import { isWebAppPlatform } from '@/services/environment';
+import { KLIB_REPO_FILES_URL } from '@/klib';
 import { downloadFile } from '@/libs/storage';
 import type { AppService } from '@/types/system';
 import type { ProgressHandler } from '@/utils/transfer';
@@ -6,7 +7,9 @@ import { webDownload } from '@/utils/transfer';
 import { GlossIndex } from './glossIndex';
 import type { GlossIndexData } from './types';
 
-export const WORDLENS_CDN_BASE = 'https://cdn.readest.com/wordlens';
+// KLib Reader: the packs Readest publishes are committed in the repository, so
+// KLib reads them from its own (src/klib.ts), not from cdn.readest.com.
+export const WORDLENS_CDN_BASE = `${KLIB_REPO_FILES_URL}/apps/readest-app/data/wordlens`;
 const STORE_DIR = 'wordlens'; // relative dir under BaseDir 'Data'
 const MANIFEST_FILE = 'manifest.json';
 
@@ -66,7 +69,7 @@ type DownloadFileFn = (params: {
  * the OPDS auto-download idiom in `services/opds/autoDownload.ts`. Routing
  * through Rust (rather than a webview fetch) avoids cross-origin/CORS concerns
  * on the webview — CSP itself is fine, since tauri.conf's connect-src
- * whitelists https://*.readest.com.
+ * allows any https host.
  */
 export const downloadViaTempFile = async (
   appService: AppService,
@@ -102,8 +105,12 @@ export const defaultDownloader = async (
   onProgress?: ProgressHandler,
 ): Promise<ArrayBuffer> => {
   if (isWebAppPlatform()) {
-    const { blob } = await webDownload(url, onProgress);
-    return await blob.arrayBuffer();
+    const { blob, dispose } = await webDownload(url, onProgress);
+    try {
+      return await blob.arrayBuffer();
+    } finally {
+      await dispose();
+    }
   }
   return downloadViaTempFile(appService, downloadFile, url, onProgress);
 };

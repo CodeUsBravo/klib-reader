@@ -128,7 +128,10 @@ export const openKLibAudiobookSession = async (input: {
     onTick: (position) => saveProgress(position, false),
     onSeek: (position) => saveProgress(position, false),
     onPause: (position) => saveProgress(position, true),
-    onEnd: (position) => saveProgress(position, true),
+    onEnd: (position) => {
+      // Null when no track ever loaded: keep the saved position as it was.
+      if (position !== null) saveProgress(position, true);
+    },
   });
 
   const bookKey = `${book.hash}-${uniqueId()}`;

@@ -120,6 +120,15 @@ export const ReadEraImportSummaryDialog = () => {
                 <Row label={_('Reviews')} value={summary.library.reviews} />
                 <Row label={_('Quotes, notes and bookmarks')} value={summary.notesAdded} />
                 <Row label={_('Reading positions')} value={summary.positions} />
+                <Row label={_('Dictionary words')} value={summary.dictionary.words} />
+                <Row
+                  label={_('Your notes on dictionary words')}
+                  value={summary.dictionary.withNotes}
+                />
+                <Row
+                  label={_('Dictionary sentences placed in their books')}
+                  value={summary.wordsPlaced}
+                />
               </ul>
               {status === 'stopped' && summary.booksOpened < summary.booksToOpen && (
                 <p className='text-base-content/80'>

@@ -1,4 +1,18 @@
 import { READEST_WEB_BASE_URL } from '@/services/constants';
+import { KLIB_LINK_SCHEME, KLIB_WEB_URL } from '@/klib';
+
+// KLib Reader opens its own klibreader:// links and Readest's readest:// ones (which
+// Android widgets and Android Auto still send to KLib only).
+const APP_PROTOCOLS = new Set(['readest:', `${KLIB_LINK_SCHEME}:`]);
+const webHosts = (): Set<string> => {
+  const hosts = new Set(['web.readest.com']);
+  try {
+    if (KLIB_WEB_URL) hosts.add(new URL(KLIB_WEB_URL).host);
+  } catch {
+    // A malformed KLIB_WEB_URL adds nothing.
+  }
+  return hosts;
+};
 
 export type AnnotationDeepLink = {
   bookHash: string;
@@ -33,13 +47,13 @@ const parseReadestUrl = (
 
   let segments: string[];
 
-  if (parsed.protocol === 'readest:') {
+  if (APP_PROTOCOLS.has(parsed.protocol)) {
     // readest:// URLs park their first path segment in `host`, not pathname.
     segments = [parsed.host, ...parsed.pathname.split('/')].filter(Boolean);
   } else if (
     allowWebHost &&
     (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-    parsed.host === 'web.readest.com'
+    webHosts().has(parsed.host)
   ) {
     segments = parsed.pathname.split('/').filter(Boolean);
 
@@ -60,6 +74,9 @@ const parseReadestUrl = (
  * landing page at /o/book/{hash}/annotation/{id}.
  */
 export const buildAnnotationWebUrl = ({ bookHash, noteId, cfi }: AnnotationDeepLink): string => {
+  // KLib Reader: with no web version online yet a web link would be a bare path,
+  // so exports get the app link instead.
+  if (!READEST_WEB_BASE_URL) return buildAnnotationAppUrl({ bookHash, noteId, cfi });
   const base = `${READEST_WEB_BASE_URL}${ANNOTATION_PATH_PREFIX}${bookHash}/annotation/${noteId}`;
   return cfi ? `${base}?cfi=${encodeURIComponent(cfi)}` : base;
 };
@@ -69,7 +86,7 @@ export const buildAnnotationWebUrl = ({ bookHash, noteId, cfi }: AnnotationDeepL
  * and direct deeplink scenarios. Markdown export uses the HTTPS form.
  */
 export const buildAnnotationAppUrl = ({ bookHash, noteId, cfi }: AnnotationDeepLink): string => {
-  const base = `readest://book/${bookHash}/annotation/${noteId}`;
+  const base = `${KLIB_LINK_SCHEME}://book/${bookHash}/annotation/${noteId}`;
   return cfi ? `${base}?cfi=${encodeURIComponent(cfi)}` : base;
 };
 
@@ -138,7 +155,7 @@ export const parseBookDeepLink = (
 
 /** The app link that opens a book, at `cfi` when given (see `parseBookDeepLink`). */
 export const buildBookAppLink = (bookHash: string, cfi?: string): string =>
-  `readest://book/${encodeURIComponent(bookHash)}${cfi ? `?cfi=${encodeURIComponent(cfi)}` : ''}`;
+  `${KLIB_LINK_SCHEME}://book/${encodeURIComponent(bookHash)}${cfi ? `?cfi=${encodeURIComponent(cfi)}` : ''}`;
 
 /**
  * Parse a CrossPoint reader sign-in link: `https://web.readest.com/link?code=…`
@@ -153,10 +170,10 @@ export const parseDeviceLinkDeepLink = (url: string): { code: string } | null =>
     return null;
   }
   const path = parsed.pathname.replace(/\/+$/, '');
-  const isAppLink = parsed.protocol === 'readest:' && parsed.host === 'link' && path === '';
+  const isAppLink = APP_PROTOCOLS.has(parsed.protocol) && parsed.host === 'link' && path === '';
   const isWebLink =
     (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-    parsed.host === 'web.readest.com' &&
+    webHosts().has(parsed.host) &&
     path === '/link';
   if (!isAppLink && !isWebLink) return null;
   return { code: parsed.searchParams.get('code') ?? '' };

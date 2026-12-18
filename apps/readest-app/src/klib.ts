@@ -16,11 +16,9 @@ export const KLIB_ALL_FEATURES_FREE = true;
 
 /**
  * KLIB_SOURCE_URL: KLib Reader's public source code (the AGPL requires offering it).
- * Set this to your GitHub repository once it exists, e.g.
- * 'https://github.com/<your-username>/klib-reader'. While it is empty, KLib's
- * "Download" and community links stay hidden and "Source code" points to Readest.
+ * About, "Get help", the web version's "Download" link and support links point here.
  */
-export const KLIB_SOURCE_URL = '';
+export const KLIB_SOURCE_URL = 'https://github.com/CodeUsBravo/klib-reader';
 export const KLIB_SOURCE_OR_UPSTREAM = KLIB_SOURCE_URL || 'https://github.com/readest/readest';
 
 /** KLib Reader shows no Terms of Service / Privacy Policy links (Readest's don't apply). */
@@ -35,11 +33,43 @@ export const KLIB_HIDE_READEST_LEGAL = true;
  */
 export const KLIB_WEB_URL = '';
 
+/**
+ * KLIB_READEST_VOICE_ENABLED: "Readest Voice" is Readest's paid voice service
+ * (Plus and Pro voices synthesized on Readest's servers for its subscribers).
+ * KLib Reader has no accounts or plans, so those voices could only ever show as
+ * locked: they are left out of every voice list.
+ */
+export const KLIB_READEST_VOICE_ENABLED = false;
+
+/**
+ * KLIB_LINK_SCHEME: KLib's own app links (klibreader://book/<hash>, highlight
+ * links in Markdown, Anki and Notion exports). The app still opens readest:// links
+ * too, because Android widgets and Android Auto send those to KLib only.
+ */
+export const KLIB_LINK_SCHEME = 'klibreader';
+
+/**
+ * OneDrive and Dropbox: Readest's Microsoft and Dropbox app registrations would
+ * show "Readest" on the sign-in pages (and Dropbox would sync into Readest's app
+ * folder), so KLib leaves them out and hides both. To offer one, register an app,
+ * build with NEXT_PUBLIC_MICROSOFT_CLIENT_ID or NEXT_PUBLIC_DROPBOX_APP_KEY, and
+ * add its redirect scheme in tauri.conf.json (deep-link) and the Android manifest.
+ */
+
 /** No update checks until KLib publishes its own releases (Readest's would install Readest). */
 export const KLIB_UPDATER_ENABLED = false;
 
 /** No usage analytics: Readest's PostHog project is not KLib's, and KLib collects nothing. */
 export const KLIB_TELEMETRY_ENABLED = false;
+
+/**
+ * KLIB_REPO_FILES_URL: files KLib downloads when a feature first needs them (the
+ * Word Lens word lists in apps/readest-app/data/wordlens) come from KLib's own
+ * GitHub repository, pinned to a commit so they never change under the app.
+ * raw.githubusercontent.com lets the web version read them too.
+ */
+export const KLIB_REPO_FILES_URL =
+  'https://raw.githubusercontent.com/CodeUsBravo/klib-reader/226452d39604bede246eccfa194dcc840fa3db06';
 
 /** New installs start with an empty library instead of Readest's sample books from its CDN. */
 export const KLIB_DEMO_BOOKS_ENABLED = false;

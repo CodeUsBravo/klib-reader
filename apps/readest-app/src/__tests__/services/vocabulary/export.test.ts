@@ -35,7 +35,7 @@ describe('toAnkiText', () => {
       '#separator:tab',
       '#html:true',
       '#notetype:Basic',
-      '#deck:Readest Vocabulary',
+      '#deck:KLib Reader Vocabulary',
       '#tags column:3',
     ]);
   });
@@ -92,12 +92,12 @@ describe('toCsv', () => {
     const csv = toCsv([entry()]);
     expect(csv.startsWith('﻿')).toBe(true);
     expect(csv.slice(1).split('\r\n')[0]).toBe(
-      'word,state,hint,latest sentence,all sentences,book,author,first looked up,last looked up,lookup count,language',
+      'word,state,hint,latest sentence,all sentences,book,author,first looked up,last looked up,lookup count,language,note',
     );
   });
 
   it('quotes fields holding commas, quotes or newlines', () => {
-    const csv = toCsv([entry({ hint: 'say "hi", ok' })]);
+    const csv = toCsv([entry({ hint: 'say "hi", ok', note: 'two\nlines' })]);
     const row = csv.slice(1).split('\r\n')[1];
     expect(row).toBe(
       [
@@ -112,6 +112,8 @@ describe('toCsv', () => {
         '2026-10-30',
         '2',
         'en',
+        // KLib Reader: the reader's own note.
+        '"two\nlines"',
       ].join(','),
     );
   });

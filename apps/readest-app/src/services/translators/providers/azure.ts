@@ -1,8 +1,9 @@
 import { stubTranslation as _ } from '@/utils/misc';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { isTauriAppPlatform } from '@/services/environment';
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 import { TranslationProvider } from '../types';
-import { splitTextIntoChunks } from '../utils';
+import { splitTextIntoSentenceChunks } from '../utils';
 import { normalizeToShortLang } from '@/utils/lang';
 import {
   BING_REQUEST_HEADERS,
@@ -109,10 +110,17 @@ async function withRequestLimit<T>(task: () => Promise<T>): Promise<T> {
 }
 
 const requireWebToken = (token?: string | null) => {
-  if (!token) {
+  if (!token && KLIB_ACCOUNTS_ENABLED) {
     throw new Error('azure translate requires authentication in web builds');
   }
   return token;
+};
+
+// KLib Reader has no accounts: its own proxy route answers requests from KLib's
+// site without one (utils/klibServer.ts), so the header is only sent with a token.
+const webAuthHeaders = (token?: string | null): Record<string, string> => {
+  const value = requireWebToken(token);
+  return value ? { Authorization: `Bearer ${value}` } : {};
 };
 
 async function fetchAuthParams(token?: string | null): Promise<BingAuthParams> {
@@ -135,7 +143,7 @@ async function fetchAuthParams(token?: string | null): Promise<BingAuthParams> {
   const response = await withRequestLimit(() =>
     window.fetch(`${PROXY_URL}?endpoint=auth`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${requireWebToken(token)}` },
+      headers: webAuthHeaders(token),
     }),
   );
   if (!response.ok) {
@@ -191,7 +199,7 @@ async function translateChunk(
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization: `Bearer ${requireWebToken(token)}`,
+            ...webAuthHeaders(token),
           },
           body: body.toString(),
         }),
@@ -228,7 +236,7 @@ export const azureProvider: TranslationProvider = {
   name: 'azure',
   label: _('Azure Translator'),
   get authRequired() {
-    return !isTauriAppPlatform();
+    return !isTauriAppPlatform() && KLIB_ACCOUNTS_ENABLED;
   },
   // Verified against the live endpoint: `The <b>quick</b> brown fox …` comes
   // back as `那只<b>敏捷</b>的棕色狐狸 …`, with the tag on the matching word
@@ -262,10 +270,11 @@ export const azureProvider: TranslationProvider = {
           return;
         }
         // Bing caps a single request at 1000 characters, so longer paragraphs
-        // go out as several chunks and are stitched back together.
+        // go out as several chunks and are stitched back together. Whole sentences
+        // are packed per request; only a sentence over the cap is split, at clauses.
         const translated = await Promise.all(
-          splitTextIntoChunks(line, MAX_CHARS_PER_REQUEST).map((chunk) =>
-            translateChunk(chunk, fromLang, toLang, token),
+          splitTextIntoSentenceChunks(line, MAX_CHARS_PER_REQUEST, MAX_CHARS_PER_REQUEST).map(
+            (chunk) => translateChunk(chunk, fromLang, toLang, token),
           ),
         );
         results[index] = translated.join('');

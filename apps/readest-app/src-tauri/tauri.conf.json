@@ -226,16 +226,11 @@
     "deep-link": {
       "mobile": [
         {
-          "scheme": ["https"],
-          "host": "web.readest.com",
-          "appLink": true
-        },
-        {
-          "scheme": ["readest"],
+          "scheme": ["klibreader"],
           "appLink": false
         },
         {
-          "scheme": ["readest-onedrive"],
+          "scheme": ["readest"],
           "appLink": false
         },
         {
@@ -245,8 +240,8 @@
       ],
       "desktop": {
         "schemes": [
-          "readest",
-          "readest-onedrive",
+          "klibreader",
+          "opds",
           "com.googleusercontent.apps.830044188656-d6hrnvddruiaco9cjce8u1glqu7su56q"
         ]
       }

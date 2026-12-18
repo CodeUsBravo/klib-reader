@@ -79,6 +79,31 @@ export interface ReadEraCollection {
   docs: string[];
 }
 
+/** KLib Reader: one sentence a ReadEra dictionary word was saved from. */
+export interface ReadEraWordContext {
+  uri: string;
+  /** The sentence (`ctx_title`). */
+  text: string;
+  position?: ReadEraPosition;
+  /** ReadEra's id of the document the sentence is in. */
+  docUri?: string;
+}
+
+/** KLib Reader: a word in ReadEra's dictionary (`words.json`). */
+export interface ReadEraWord {
+  uri: string;
+  word: string;
+  /** As ReadEra tagged it: `en`, `en-US`, `eng`… */
+  lang?: string;
+  /** The reader's own comment on the word. */
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+  /** ReadEra's id of the document the word was saved in. */
+  docUri?: string;
+  contexts: ReadEraWordContext[];
+}
+
 export interface ReadEraReview {
   /** 1 to 5 stars; unset when not rated. */
   rating?: number;
@@ -250,9 +275,59 @@ export const parseReadEraCollections = (content: string): ReadEraCollection[] =>
 };
 
 /**
+ * KLib Reader: the dictionary words of a backup (`words.json` in a newer
+ * backup, which `extractReadEraLibrary` joins in as `words`).
+ */
+export const parseReadEraWords = (content: string): ReadEraWord[] => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return [];
+  }
+  const words = asRecord(parsed)?.['words'];
+  if (!Array.isArray(words)) return [];
+  return words.flatMap((value): ReadEraWord[] => {
+    const record = asRecord(value);
+    const data = asRecord(record?.['data']);
+    if (!data || asNumber(data['word_delete_time'])) return [];
+    const word = (asString(data['word_title']) ?? asString(data['word_key']))?.trim();
+    if (!word) return [];
+    const createdAt = asNumber(data['word_insert_time']) ?? Date.now();
+    const contexts = (Array.isArray(record?.['ctxs']) ? record['ctxs'] : []).flatMap(
+      (item): ReadEraWordContext[] => {
+        const ctx = asRecord(item);
+        const text = asString(ctx?.['ctx_title'])?.trim();
+        if (!ctx || !text) return [];
+        return [
+          {
+            uri: asString(ctx['ctx_uri']) ?? `${asString(record?.['uri']) ?? word}-${text}`,
+            text,
+            position: parseReadEraPosition(ctx['ctx_position']),
+            docUri: asString(ctx['doc_uri']),
+          },
+        ];
+      },
+    );
+    return [
+      {
+        uri: asString(record?.['uri']) ?? asString(data['word_uri']) ?? word,
+        word,
+        lang: asString(data['word_lang']),
+        note: asString(data['word_comment'])?.trim() || undefined,
+        createdAt,
+        updatedAt: asNumber(data['word_modified_time']) ?? createdAt,
+        docUri: asString(data['doc_uri']),
+        contexts,
+      },
+    ];
+  });
+};
+
+/**
  * Read `library.json` out of a ReadEra backup archive, or join the
  * `docs_N.json` files of a newer backup into the same `{ docs }` shape
- * (KLib Reader: with `colls.json` as `colls`).
+ * (KLib Reader: with `colls.json` as `colls` and `words.json` as `words`).
  * Returns null when the archive is not a ReadEra backup (or not a zip at all).
  */
 export const extractReadEraLibrary = async (data: ArrayBuffer): Promise<string | null> => {
@@ -280,20 +355,20 @@ export const extractReadEraLibrary = async (data: ArrayBuffer): Promise<string |
       if (!Array.isArray(parsed)) return null;
       docs.push(...parsed);
     }
-    const collsEntry = entries.find(
-      (item) =>
-        !item.directory &&
-        (item.filename === 'colls.json' || item.filename.endsWith('/colls.json')),
-    );
-    let colls: unknown = [];
-    if (collsEntry && !collsEntry.directory) {
+    const readJson = async (name: string): Promise<unknown> => {
+      const found = entries.find(
+        (item) => !item.directory && (item.filename === name || item.filename.endsWith(`/${name}`)),
+      );
+      if (!found || found.directory) return [];
       try {
-        colls = JSON.parse(await collsEntry.getData(new TextWriter()));
+        return JSON.parse(await found.getData(new TextWriter()));
       } catch {
-        colls = [];
+        return [];
       }
-    }
-    return JSON.stringify({ docs, colls });
+    };
+    const colls = await readJson('colls.json');
+    const words = await readJson('words.json');
+    return JSON.stringify({ docs, colls, words });
   } catch {
     return null;
   } finally {

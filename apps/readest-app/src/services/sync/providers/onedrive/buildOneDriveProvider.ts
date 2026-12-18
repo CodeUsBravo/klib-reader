@@ -9,7 +9,7 @@
  * Callers treat `null` as "this backend is unavailable" rather than surfacing a
  * half-built provider that would fail on first use.
  */
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import { bufferedTauriFetch } from '@/services/sync/providers/bufferedFetch';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import type { FileSyncProvider } from '@/services/sync/file/provider';
 import { createOneDriveProvider, type FetchFn } from './OneDriveProvider';
@@ -25,14 +25,16 @@ import { webOneDriveTokenPersistence } from './webAuthCodeFlow';
  * via `NEXT_PUBLIC_MICROSOFT_CLIENT_ID` at build (and must register their own
  * redirect URIs on that client).
  */
-const OFFICIAL_MICROSOFT_CLIENT_ID = '99ebebbc-a44b-40fc-b418-aade0f28900c';
+// KLib Reader: no Microsoft app of its own yet; Readest's would show Readest's name
+// on the sign-in page (see klib.ts), so OneDrive stays hidden until one is set.
+const OFFICIAL_MICROSOFT_CLIENT_ID = '';
 
 export const getMicrosoftClientId = (): string | undefined =>
   process.env['NEXT_PUBLIC_MICROSOFT_CLIENT_ID'] || OFFICIAL_MICROSOFT_CLIENT_ID || undefined;
 
 /** Native `fetch` bypasses the WebView CSP for the graph.microsoft.com host. */
 const resolveFetch = (): FetchFn =>
-  (isTauriAppPlatform() ? tauriFetch : globalThis.fetch) as unknown as FetchFn;
+  (isTauriAppPlatform() ? bufferedTauriFetch : globalThis.fetch) as unknown as FetchFn;
 
 export const buildOneDriveProvider = async (): Promise<FileSyncProvider | null> => {
   // Web: token from the full-page redirect auth-code+PKCE flow, kept in

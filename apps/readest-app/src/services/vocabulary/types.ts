@@ -30,6 +30,12 @@ export interface VocabularyEntry {
   state: VocabularyState;
   /** Word Lens hint saved by the reader; the pack's gloss is used when unset. */
   hint?: string;
+  /**
+   * KLib Reader: the reader's own note on the word, any length (a ReadEra
+   * dictionary word's comment comes in here). Kept on this device and in
+   * backups; Readest's account sync has no place for it.
+   */
+  note?: string;
   /** Newest first, at most MAX_OCCURRENCES. */
   occurrences: VocabularyOccurrence[];
   createdAt: number;
@@ -47,6 +53,12 @@ export interface VocabularyImport {
   lang: string;
   state?: VocabularyState;
   hint?: string;
+  /** KLib Reader: set only on a word that has no note yet. */
+  note?: string;
+  /** KLib Reader: sentences to add (the same sentence in the same book is kept once). */
+  occurrences?: VocabularyOccurrence[];
+  /** KLib Reader: when the word was first saved, if earlier than the entry's own date. */
+  createdAt?: number;
 }
 
 /** What Readest puts in a field of a card profile's note type (#7849). */

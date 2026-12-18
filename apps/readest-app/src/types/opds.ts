@@ -4,6 +4,7 @@
 // `metadata[SYMBOL.CONTENT]` would silently return undefined — losing the book
 // description for OPDS 1.x feeds where it lives in <summary>.
 import { SYMBOL as FOLIATE_SYMBOL } from 'foliate-js/opds.js';
+import type { LanguageMap } from '@/utils/book';
 
 export const REL = {
   ACQ: 'http://opds-spec.org/acquisition',
@@ -29,6 +30,11 @@ export interface OPDSCatalog {
   icon?: string;
   username?: string;
   password?: string;
+  /**
+   * Bearer token from signing in through the catalog's OPDS Authentication
+   * Document (#8711). Kept on this device: it never syncs.
+   */
+  accessToken?: string;
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
   /**
@@ -92,8 +98,8 @@ export interface OPDSPublication {
   metadata: {
     id?: string;
     updated?: string;
-    title?: string;
-    subtitle?: string;
+    title?: string | LanguageMap;
+    subtitle?: string | LanguageMap;
     description?: string;
     content?: OPDSContent;
     author?: OPDSPerson[];
@@ -129,12 +135,12 @@ export interface OPDSBaseLink {
 }
 
 export interface OPDSPerson {
-  name?: string;
+  name?: string | LanguageMap;
   links: Array<{ href: string; type?: string }>;
 }
 
 export interface OPDSSubject {
-  name?: string;
+  name?: string | LanguageMap;
   code?: string;
   scheme?: string;
   links?: Array<{ href: string; type?: string }>;

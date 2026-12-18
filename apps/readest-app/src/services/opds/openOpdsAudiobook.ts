@@ -75,7 +75,11 @@ export const readLocalPosition = (book: Book, duration: number): number => {
  * position it rendered "-0:00" while the player showed the real remaining
  * time.
  */
-export const recordDuration = (appService: AppService, bookHash: string, duration: number): void => {
+export const recordDuration = (
+  appService: AppService,
+  bookHash: string,
+  duration: number,
+): void => {
   const { library, setLibrary } = useLibraryStore.getState();
   const idx = library.findIndex((b) => b.hash === bookHash);
   if (idx === -1 || library[idx]!.duration === duration) return;
@@ -191,7 +195,9 @@ export const openOpdsAudiobookSession = async (input: {
     onTick: (position) => saveProgress(position, false),
     onSeek: (position) => saveProgress(position, false),
     onPause: (position) => saveProgress(position, true),
-    onEnd: (position) => saveProgress(position, true),
+    onEnd: (position) => {
+      if (position !== null) saveProgress(position, true);
+    },
   });
 
   const bookKey = `${book.hash}-${uniqueId()}`;

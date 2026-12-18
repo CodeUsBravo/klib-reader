@@ -50,7 +50,13 @@ export const ankiCardOf = (
   const { word, sentence, hint } = ankiPartsOf(e);
   const front = `<div style="font-size:1.6em">${word}</div>${sentence ? `<div>${sentence}</div>` : ''}`;
   const source = [occ?.bookTitle, occ?.bookAuthor].filter(Boolean).map((s) => oneLine(s!));
-  const back = [hint, source.length ? `<small>${escapeHtml(source.join(' — '))}</small>` : '']
+  // KLib Reader: the reader's own note goes under the hint, its lines kept.
+  const note = e.note
+    ? escapeHtml(e.note.trim())
+        .replace(/\r\n?|\n/g, '<br>')
+        .replace(/\t/g, ' ')
+    : '';
+  const back = [hint, note, source.length ? `<small>${escapeHtml(source.join(' — '))}</small>` : '']
     .filter(Boolean)
     .join('<br>');
   const tags = ['klib', bookTag(occ?.bookTitle)].filter(Boolean);
@@ -69,7 +75,7 @@ export const toAnkiText = (
     '#separator:tab',
     '#html:true',
     '#notetype:Basic',
-    '#deck:Readest Vocabulary',
+    '#deck:KLib Reader Vocabulary',
     '#tags column:3',
   ];
   for (const e of entries) {
@@ -106,6 +112,8 @@ export const toCsv = (entries: VocabularyEntry[]): string => {
       'last looked up',
       'lookup count',
       'language',
+      // KLib Reader: the reader's own note.
+      'note',
     ],
   ];
   for (const e of entries) {
@@ -123,6 +131,7 @@ export const toCsv = (entries: VocabularyEntry[]): string => {
       day(times.length ? Math.max(...times) : e.createdAt),
       String(e.occurrences.length),
       e.lang,
+      e.note ?? '',
     ]);
   }
   return `﻿${rows.map((r) => r.map(csvField).join(',')).join('\r\n')}\r\n`;

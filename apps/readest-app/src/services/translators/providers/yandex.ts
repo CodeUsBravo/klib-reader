@@ -1,6 +1,7 @@
 import { stubTranslation as _ } from '@/utils/misc';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { isTauriAppPlatform } from '@/services/environment';
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 import { normalizeToShortLang } from '@/utils/lang';
 import { TranslationProvider } from '../types';
 import { splitTextIntoSentenceChunks } from '../utils';
@@ -103,16 +104,17 @@ const getRequestTarget = (endpoint: 'session' | 'translate', token?: string | nu
       direct: true,
     };
   }
-  if (!token) {
+  if (!token && KLIB_ACCOUNTS_ENABLED) {
     throw new Error('yandex translate requires authentication in web builds');
   }
   return {
     fetchImpl: window.fetch.bind(window),
     url: `${PROXY_URL}?endpoint=${endpoint}`,
+    // KLib Reader: its own proxy answers KLib's site without an account.
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: `Bearer ${token}`,
-    },
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    } as Record<string, string>,
     direct: false,
   };
 };
@@ -315,7 +317,7 @@ export const yandexProvider: TranslationProvider = {
   name: 'yandex',
   label: _('Yandex Translate'),
   get authRequired() {
-    return !isTauriAppPlatform();
+    return !isTauriAppPlatform() && KLIB_ACCOUNTS_ENABLED;
   },
   translate: async (
     texts: string[],

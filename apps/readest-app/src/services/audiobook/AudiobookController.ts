@@ -64,7 +64,9 @@ export interface AudiobookProgressHooks {
   onPause?: (positionSec: number) => void;
   onTick?: (positionSec: number) => void; // ~ every 15s while playing
   onSeek?: (positionSec: number) => void;
-  onEnd?: (positionSec: number) => void; // shutdown / natural end
+  // Shutdown / natural end. Null when no track ever loaded: there is no
+  // position to save, and the listener's progress must stay as it was (#8872).
+  onEnd?: (positionSec: number | null) => void;
 }
 
 export class AudiobookController extends EventTarget implements PlaybackSource {
@@ -87,6 +89,10 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #state: PlaybackState = 'stopped';
   #terminated = false;
   #started = false;
+  // A track load has landed. Until then the clock reads 0, not the position.
+  #loaded = false;
+  // Counts pause() calls, so start() can tell one landed while it awaited play().
+  #pauses = 0;
   // Position to resume from after a transient clock error; also doubles as
   // the "did the last start() follow an error" flag (non-null = yes).
   #errorResumeAt: number | null = null;
@@ -182,6 +188,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#clock.playbackRate;
   }
 
+  // Not after a clock error: start() reloads the track before playing it.
+  get nativePlayout(): boolean {
+    return this.#clock.nativePlayout === true && this.#errorResumeAt === null;
+  }
+
   async start(): Promise<void> {
     if (this.#retryTimer) {
       clearTimeout(this.#retryTimer);
@@ -205,6 +216,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#errorResumeAt = null;
       await this.#loadGlobal(resumeAt);
     }
+    // After a native resume, play() reads where the audio got to, and a chapter
+    // stop that reading raises must hold (#8141).
+    const pauses = this.#pauses;
     try {
       await this.#clock.play();
     } catch {
@@ -216,6 +230,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#setState('paused');
       return;
     }
+    if (this.#pauses !== pauses) return;
     this.#setState('playing');
     this.#startTicking();
     this.#emitMark();
@@ -223,6 +238,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async pause(): Promise<void> {
+    this.#pauses++;
     const pos = this.#position();
     this.#stopTicking();
     this.#clock.pause();
@@ -318,7 +334,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
 
   async shutdown(): Promise<void> {
     if (!this.#terminated) {
-      this.#hooks?.onEnd?.(this.#position());
+      this.#hooks?.onEnd?.(this.#endPosition());
     }
     this.#terminated = true;
     this.#stopTicking();
@@ -336,6 +352,10 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#timeline.toGlobal(this.#trackIndex, this.#clock.currentTime);
   }
 
+  #endPosition(): number | null {
+    return this.#loaded ? this.#position() : null;
+  }
+
   async #loadGlobal(sec: number): Promise<void> {
     const { trackIndex, offset } = this.#timeline.locate(sec);
     const track = this.#tracks[trackIndex];
@@ -348,6 +368,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     // source.startAt over the seek.
     this.#started = true;
     await this.#clock.load(this.#source.resolveUrl(track.contentUrl), offset);
+    this.#loaded = true;
   }
 
   #setState(next: PlaybackState): void {
@@ -397,7 +418,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#clock.pause();
     this.#setState('stopped');
     this.#terminated = true;
-    this.#hooks?.onEnd?.(this.#timeline.duration);
+    this.#hooks?.onEnd?.(reason === 'ended' ? this.#timeline.duration : this.#endPosition());
     queueMicrotask(() => {
       this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
     });

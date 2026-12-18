@@ -16,7 +16,8 @@
  * 3. then opens the paired books one by one to place their quotes, notes,
  *    bookmarks and reading position (`importReadEraNotesIntoBook`). Notes
  *    already imported are left alone, so a stopped import resumes where it
- *    stopped when it is run again.
+ *    stopped when it is run again. The same pass places the sentences of the
+ *    ReadEra dictionary words (readEraWords.ts) in their books.
  */
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
@@ -38,6 +39,7 @@ import { convertReadEraDocToBookNotes } from '@/services/annotation/providers/re
 import { mergeImportedBookNotes } from '@/services/annotation/providers/mrexpt';
 import { withKLibList } from '@/app/library/utils/klibLists';
 import { getKLibReview, withKLibReview } from './bookReview';
+import { type ReadEraWordPlace, placeReadEraWords } from './readEraWords';
 
 export type ReadEraMatchKind = 'file' | 'title' | 'md5';
 
@@ -333,6 +335,8 @@ export interface ReadEraBookResult {
   unmatched: number;
   /** True when the book got ReadEra's reading position. */
   located: boolean;
+  /** Dictionary sentences given their place in the book. */
+  wordsPlaced?: number;
   /** Why the book was left as it was. */
   skipped?: 'done' | 'nothing';
 }
@@ -341,6 +345,7 @@ export interface ReadEraBookResult {
  * Open one book and place the quotes, notes, bookmarks and reading position
  * ReadEra kept for it. Notes the book already has from an earlier import are
  * not placed again, and a book with a reading position of its own keeps it.
+ * `words` are the dictionary sentences in this book still without a place.
  */
 export const importReadEraNotesIntoBook = async (
   appService: Pick<
@@ -350,8 +355,11 @@ export const importReadEraNotesIntoBook = async (
   settings: SystemSettings,
   book: Book,
   doc: ReadEraDoc,
+  words: ReadEraWordPlace[] = [],
 ): Promise<ReadEraBookResult> => {
-  if (!hasReadEraNotes(doc)) return { added: 0, unmatched: 0, located: false, skipped: 'nothing' };
+  if (!hasReadEraNotes(doc) && !words.length) {
+    return { added: 0, unmatched: 0, located: false, skipped: 'nothing' };
+  }
   const config = await appService.loadBookConfig(book, settings);
   const known = new Set((config.booknotes ?? []).map((note) => note.id));
   const fresh = (notes: ReadEraDoc['citations']) =>
@@ -363,7 +371,7 @@ export const importReadEraNotesIntoBook = async (
   };
   const wantsLocation =
     !config.location && (doc.position?.ratio ?? 0) > 0 && hasLocator(doc.position);
-  if (!noteCount(pending) && !wantsLocation) {
+  if (!noteCount(pending) && !wantsLocation && !words.length) {
     return { added: 0, unmatched: 0, located: false, skipped: 'done' };
   }
 
@@ -376,6 +384,15 @@ export const importReadEraNotesIntoBook = async (
     bookDoc = (
       await new DocumentLoader(content.file, { nativeFilePath: nativeFilePath ?? undefined }).open()
     ).book;
+    let wordsPlaced = 0;
+    try {
+      wordsPlaced = await placeReadEraWords(bookDoc, book.hash, words);
+    } catch (error) {
+      console.warn('ReadEra import: could not place dictionary sentences in', book.title, error);
+    }
+    if (!noteCount(pending) && !wantsLocation) {
+      return { added: 0, unmatched: 0, located: false, wordsPlaced };
+    }
     const conversion = await convertReadEraDocToBookNotes(pending, bookDoc);
     // Read the config again right before writing, in case the book was saved
     // while its pages were searched.
@@ -386,7 +403,7 @@ export const importReadEraNotesIntoBook = async (
     );
     const located = !!conversion.location && !latest.location && wantsLocation;
     if (added + updated === 0 && !located) {
-      return { added: 0, unmatched: conversion.unmatched, located: false };
+      return { added: 0, unmatched: conversion.unmatched, located: false, wordsPlaced };
     }
     const next: BookConfig = {
       ...latest,
@@ -395,7 +412,7 @@ export const importReadEraNotesIntoBook = async (
       updatedAt: Date.now(),
     };
     await appService.saveBookConfig(book, next, settings);
-    return { added: added + updated, unmatched: conversion.unmatched, located };
+    return { added: added + updated, unmatched: conversion.unmatched, located, wordsPlaced };
   } finally {
     try {
       await (bookDoc as { destroy?: () => unknown } | null)?.destroy?.();
@@ -409,11 +426,15 @@ export const importReadEraNotesIntoBook = async (
 
 /**
  * The order the books are opened in: the ones with notes first (so the Quotes
- * page fills up soonest), most recently read first.
+ * page fills up soonest), most recently read first. `hasWords` adds the books
+ * with dictionary sentences to place and nothing else.
  */
-export const readEraImportOrder = (matches: ReadEraLibraryMatch[]): ReadEraLibraryMatch[] =>
+export const readEraImportOrder = (
+  matches: ReadEraLibraryMatch[],
+  hasWords?: (match: ReadEraLibraryMatch) => boolean,
+): ReadEraLibraryMatch[] =>
   matches
-    .filter(({ doc }) => hasReadEraNotes(doc))
+    .filter((match) => hasReadEraNotes(match.doc) || !!hasWords?.(match))
     .sort(
       (a, b) =>
         Number(noteCount(b.doc) > 0) - Number(noteCount(a.doc) > 0) ||

@@ -30,6 +30,7 @@ import {
   SettingsSwitchRow,
 } from './primitives';
 import CustomTTSServices from './CustomTTSServices';
+import OfflineVoices from './OfflineVoices';
 import TTSVoicesPage from './TTSVoicesPage';
 import TTSHighlightStyleEditor, { TTSHighlightStyle } from './theme/TTSHighlightStyleEditor';
 
@@ -46,6 +47,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   const { token, user } = useAuth();
   const hasPremium = isCustomTTSAllowed(token);
   const [showCustomServices, setShowCustomServices] = useState(false);
+  const [showOfflineVoices, setShowOfflineVoices] = useState(false);
   const [returnTo, setReturnTo] = useState(() => returnToVoices);
   const [showVoices, setShowVoices] = useState(returnTo !== null);
   // Spent on this mount: a later open of Settings starts on this panel again.
@@ -75,6 +77,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   const [ttsSkipInlineAnnotations, setTtsSkipInlineAnnotations] = useState(
     viewSettings.ttsSkipInlineAnnotations ?? false,
   );
+  const ttsHideTextAhead = viewSettings.ttsHideTextAhead ?? false;
   const [ttsHighlightStyle, setTtsHighlightStyle] = useState(
     viewSettings.ttsHighlightOptions.style,
   );
@@ -103,6 +106,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
       >,
       ttsSkipInlineAnnotations: setTtsSkipInlineAnnotations,
     });
+    saveViewSettings(envConfig, bookKey, 'ttsHideTextAhead', false, false, false);
   };
 
   useEffect(() => {
@@ -147,6 +151,10 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ttsSkipInlineAnnotations]);
+
+  const handleHideTextAheadChange = (next: boolean) => {
+    saveViewSettings(envConfig, bookKey, 'ttsHideTextAhead', next, false, false);
+  };
 
   // Every engine's voices, for the Voices page and to name the default here.
   useEffect(() => {
@@ -246,6 +254,14 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     );
   }
 
+  if (showOfflineVoices) {
+    return (
+      <div className='w-full'>
+        <OfflineVoices onBack={() => setShowOfflineVoices(false)} />
+      </div>
+    );
+  }
+
   if (showCustomServices) {
     return (
       <div className='w-full'>
@@ -262,6 +278,12 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
           status={`${getVoiceLanguageName(voiceLang)} · ${defaultVoiceName ?? _('Automatic')}`}
           onClick={() => setShowVoices(true)}
           data-setting-id='settings.tts.voices'
+        />
+        <NavigationRow
+          title={_('Offline Voices')}
+          status={_('Natural voices that read with no internet')}
+          onClick={() => setShowOfflineVoices(true)}
+          data-setting-id='settings.tts.offlineVoices'
         />
         <NavigationRow
           title={_('Custom TTS Services')}
@@ -281,6 +303,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
         onStyleChange={handleTTSStyleChange}
         onColorChange={handleTTSColorChange}
         onCustomColorsChange={handleCustomTtsColorsChange}
+        hideTextAhead={ttsHideTextAhead}
+        onHideTextAheadChange={handleHideTextAheadChange}
         data-setting-id='settings.tts.ttsHighlightStyle'
       />
 

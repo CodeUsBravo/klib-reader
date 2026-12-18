@@ -9,7 +9,7 @@ import { PiHighlighterFill } from 'react-icons/pi';
 import { LuBookA, LuBookOpenText, LuBookPlus, LuScanSearch, LuSparkles } from 'react-icons/lu';
 import { BsPencilSquare } from 'react-icons/bs';
 import { BsTranslate } from 'react-icons/bs';
-import { MdTranslate } from 'react-icons/md';
+import { MdRepeat, MdTranslate } from 'react-icons/md';
 import { FaHeadphones } from 'react-icons/fa6';
 import { IoIosBuild } from 'react-icons/io';
 import { AnnotationToolType } from '@/types/annotator';
@@ -126,6 +126,13 @@ export const annotationToolButtons = createAnnotationToolButtons([
     tooltip: _('Read text aloud after selection'),
     Icon: FaHeadphones,
     quickAction: true,
+  },
+  // KLib Reader: reads the selection again and again until stopped.
+  {
+    type: 'ttsrepeat',
+    label: _('Speak on Repeat'),
+    tooltip: _('Read the selected text aloud again and again until you stop'),
+    Icon: MdRepeat,
   },
   {
     type: 'proofread',

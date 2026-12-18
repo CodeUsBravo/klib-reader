@@ -1,5 +1,6 @@
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import { getReadestVoiceAPIBaseUrl } from '@/services/environment';
+import { KLIB_READEST_VOICE_ENABLED } from '@/klib';
 import { getAccessToken, getSubscriptionPlan, isVoiceTierInPlan } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
 import { readNDJSON } from '@/utils/ndjson';
@@ -330,6 +331,8 @@ export class ReadestVoiceProvider implements SpeechProvider {
   // service is always on: the last list the server gave answers at once and
   // outlives any failed or slow request (offline, cold server).
   async #fetchVoices(): Promise<TTSVoice[]> {
+    // KLib Reader: no Readest plans, so no locked Plus/Pro voices (klib.ts).
+    if (!KLIB_READEST_VOICE_ENABLED) return [];
     const token = await getAccessToken();
     const refreshed = this.#fetchCatalog(token);
     const catalog = readSavedCatalog() ?? (await refreshed) ?? [];

@@ -6,17 +6,20 @@ import { EnvProvider } from '@/context/EnvContext';
 import Providers from '@/components/Providers';
 
 import '../styles/globals.css';
-import { KLIB_SOURCE_OR_UPSTREAM } from '@/klib';
+import { KLIB_SOURCE_OR_UPSTREAM, KLIB_WEB_URL } from '@/klib';
 
-const url = 'https://web.readest.com/';
-// What search results show for web.readest.com, so it names what people search
+// KLib Reader's web address once it is hosted (klib.ts), else its source page.
+const url = `${(KLIB_WEB_URL || KLIB_SOURCE_OR_UPSTREAM).replace(/\/$/, '')}/`;
+// What search results show for the web version, so it names what people search
 // for. The installed apps set their own window titles, and the reader replaces
 // this with the book's title.
 const title = 'KLib Reader — EPUB and eBook Reader';
 const description =
   'Read EPUB, PDF, comics and other ebooks with KLib Reader: free and open source, ' +
   'with highlights, notes and read aloud. Based on Readest.';
-const previewImage = 'https://cdn.readest.com/images/open_graph_preview_read_now.png';
+// KLib's own icon, not Readest's CDN picture; only once KLib has a web address
+// for it to resolve against.
+const previewImages = KLIB_WEB_URL ? ['/icon.png?v=klib1'] : [];
 
 // KLib Reader: the ?v= suffix makes browsers that cached Readest's icons fetch ours.
 export const metadata: Metadata = {
@@ -49,17 +52,17 @@ export const metadata: Metadata = {
     url,
     title,
     description,
-    images: [previewImage],
+    images: previewImages,
   },
   twitter: {
     card: 'summary_large_image',
     title,
     description,
-    images: [previewImage],
+    images: previewImages,
   },
   other: {
     'apple-mobile-web-app-capable': 'yes',
-    'twitter:domain': 'web.readest.com',
+    'twitter:domain': new URL(url).hostname,
     'twitter:url': url,
   },
 };

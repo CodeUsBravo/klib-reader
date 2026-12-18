@@ -18,6 +18,7 @@ import type { VocabularyEntry } from '@/services/vocabulary/types';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
 import { getLocale } from '@/utils/misc';
+import SourceLine from './SourceLine';
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -139,6 +140,42 @@ const HintEditor: React.FC<{ entry: VocabularyEntry; onDone: () => void }> = ({
   );
 };
 
+/** KLib Reader: the reader's own note on the word, as long as they like. */
+const NoteEditor: React.FC<{ entry: VocabularyEntry; onDone: () => void }> = ({
+  entry,
+  onDone,
+}) => {
+  const _ = useTranslation();
+  const [value, setValue] = useState(entry.note ?? '');
+  const save = () => {
+    useVocabularyStore.getState().setNote(entry.id, value);
+    onDone();
+  };
+  return (
+    <div className='flex flex-col gap-2'>
+      <textarea
+        aria-label={_('Note')}
+        value={value}
+        rows={4}
+        maxLength={5000}
+        autoFocus
+        dir='auto'
+        onChange={(e) => setValue(e.target.value)}
+        placeholder={_('Your note on this word')}
+        className='eink-bordered textarea textarea-sm border-base-content/20 w-full text-sm'
+      />
+      <div className='flex justify-end gap-2'>
+        <button type='button' className='btn btn-ghost btn-xs' onClick={onDone}>
+          {_('Cancel')}
+        </button>
+        <button type='button' className='btn btn-contrast btn-xs' onClick={save}>
+          {_('Save')}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 interface VocabularyDetailProps {
   entry: VocabularyEntry;
   onBack: () => void;
@@ -150,9 +187,13 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
   const router = useRouter();
   const library = useLibraryStore((s) => s.library);
   const [editing, setEditing] = useState(false);
+  const [editingNote, setEditingNote] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
 
-  useEffect(() => setEditing(false), [entry.id]);
+  useEffect(() => {
+    setEditing(false);
+    setEditingNote(false);
+  }, [entry.id]);
 
   const inLibrary = (hash?: string) =>
     !!hash && library.some((b) => b.hash === hash && !b.deletedAt);
@@ -175,7 +216,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
           onClick={onBack}
           className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0 sm:hidden'
         >
-          <MdArrowBack size={20} className='rtl:rotate-180' />
+          <MdArrowBack size={20} className='rtl:-scale-x-100' />
         </button>
         <h2 dir='auto' className='min-w-0 flex-1 text-xl font-bold break-words sm:ps-3'>
           {entry.word}
@@ -222,6 +263,32 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
         )}
       </div>
 
+      {/* KLib Reader: the reader's own note (a ReadEra word's comment comes in here). */}
+      <div className='mt-3'>
+        {editingNote ? (
+          <NoteEditor entry={entry} onDone={() => setEditingNote(false)} />
+        ) : (
+          <div className='flex items-start gap-2'>
+            <p
+              dir='auto'
+              className={clsx(
+                'min-w-0 flex-1 text-sm break-words whitespace-pre-wrap',
+                !entry.note && 'not-eink:opacity-60',
+              )}
+            >
+              {entry.note || _('No note')}
+            </p>
+            <button
+              type='button'
+              className='btn btn-ghost btn-xs eink-bordered shrink-0'
+              onClick={() => setEditingNote(true)}
+            >
+              {entry.note ? _('Edit Note') : _('Add Note')}
+            </button>
+          </div>
+        )}
+      </div>
+
       <div className='mt-3 flex justify-start'>
         <VocabularyChips word={entry.word} lang={entry.lang} />
       </div>
@@ -242,11 +309,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
                 <Highlighted sentence={o.sentence} word={entry.word} />
               </p>
               <div className='mt-1 flex items-center gap-2 text-xs'>
-                <span className='not-eink:opacity-60 min-w-0 flex-1 truncate'>
-                  {[o.bookTitle, new Date(o.at).toLocaleDateString(getLocale())]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+                <SourceLine bookTitle={o.bookTitle} at={o.at} className='min-w-0 flex-1' />
                 {o.cfi && o.bookHash && inLibrary(o.bookHash) && (
                   <button
                     type='button'

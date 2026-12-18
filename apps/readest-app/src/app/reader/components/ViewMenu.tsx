@@ -30,6 +30,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookConfig, useBookData, useBookDataStore } from '@/store/bookDataStore';
 import { getKLibPdfDocument } from '@/services/klib/pdfCrop';
+import { KLIB_ACCOUNTS_ENABLED } from '@/klib';
 import {
   getKLibSplitPlan,
   klibSplitMove,
@@ -272,6 +273,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lockHorizontalPan]);
 
+  // A resize changes a manual zoom's level (#8379): an open menu follows it.
+  useEffect(() => {
+    setZoomLevel(viewSettings.zoomLevel!);
+  }, [viewSettings.zoomLevel]);
+
   useEffect(() => {
     if (zoomLevel === viewSettings.zoomLevel) return;
     saveViewSettings(envConfig, bookKey, 'zoomLevel', zoomLevel, true, true);
@@ -422,7 +428,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           </div>
 
           <div
-            title={_('Contrast')}
+            title={_('Contrast', { context: 'control' })}
             className={clsx('mt-2 flex items-center justify-between rounded-md')}
           >
             <button
@@ -604,7 +610,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       <hr aria-hidden='true' className='border-base-300 my-1' />
 
       {bookData.isFixedLayout ? (
-        <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+        <>
+          <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+          {/* A PDF's text layer reads like any book's text (#8182). */}
+          {bookData.book?.format === 'PDF' && (
+            <MenuItem
+              label={_('Speed Reading Mode')}
+              shortcut='Shift+V'
+              onClick={handleStartRSVP}
+            />
+          )}
+        </>
       ) : (
         <>
           <MenuItem
@@ -683,9 +699,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       <MenuItem label={_('Reading Statistics')} Icon={PiChartBar} onClick={openReadingStats} />
       <MenuItem label={_('Vocabulary')} Icon={PiCardsThree} onClick={openVocabulary} />
       <MenuItem label={_('Settings')} Icon={PiGear} onClick={openSettingsDialog} />
-      <hr aria-hidden='true' className='border-base-300 my-1' />
-
-      <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+      {/* KLib Reader: share links run on Readest's account server, so the entry
+          would only ever answer "Sign in to share books". */}
+      {KLIB_ACCOUNTS_ENABLED && (
+        <>
+          <hr aria-hidden='true' className='border-base-300 my-1' />
+          <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+        </>
+      )}
     </Menu>
   );
 };

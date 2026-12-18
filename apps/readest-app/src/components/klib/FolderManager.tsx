@@ -35,7 +35,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useKLibFolderManager } from '@/store/klibFolderManagerStore';
+import { useKLibFolderManager, type KLibFolderClipboard } from '@/store/klibFolderManagerStore';
 import { saveSysSettings } from '@/helpers/settings';
 import type { Book } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
@@ -84,7 +84,7 @@ export interface FolderManagerProps {
   ops?: KLibFsOps;
 }
 
-type Clipboard = { mode: 'copy' | 'move'; entry: KLibFsEntry };
+type Clipboard = KLibFolderClipboard;
 type Editing = { mode: 'new' } | { mode: 'rename'; entry: KLibFsEntry };
 
 const placeIcon: Record<KLibPlaceKind, IconType> = {
@@ -114,7 +114,13 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
   const { library, updateBooks } = useLibraryStore();
-  const { isOpen, folder: startFolder, close } = useKLibFolderManager();
+  const {
+    isOpen,
+    folder: startFolder,
+    clipboard: startClipboard,
+    close,
+    setAvailable,
+  } = useKLibFolderManager();
   const ops = useMemo(() => givenOps ?? tauriFsOps(), [givenOps]);
 
   const [dir, setDir] = useState<string | null>(null);
@@ -174,10 +180,18 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
   );
 
   useEffect(() => {
-    if (isOpen) openDir(startFolder);
-    else setClipboard(null);
+    if (isOpen) {
+      openDir(startFolder);
+      setClipboard(startClipboard);
+    } else setClipboard(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, startFolder]);
+  }, [isOpen, startFolder, startClipboard]);
+
+  // A book's file actions open this window, so they are offered only where it is.
+  useEffect(() => {
+    setAvailable(true);
+    return () => setAvailable(false);
+  }, [setAvailable]);
 
   // The place a folder is in: the innermost one holding it.
   const place = useMemo(() => {

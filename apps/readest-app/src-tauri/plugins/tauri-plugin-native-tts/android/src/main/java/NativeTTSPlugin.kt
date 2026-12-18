@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.util.Base64
 import android.util.Log
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -87,6 +88,27 @@ class SetVoiceArgs(
     val voice: String? = null
 )
 
+// KLib Reader: one sentence for an offline voice (LocalVoiceEngine).
+@InvokeArg
+class LocalVoiceArgs {
+  var id: Int? = null
+  var dir: String? = null
+  var kind: String? = null
+  var modelFile: String? = null
+  var sid: Int? = null
+  var text: String? = null
+}
+
+// KLib Reader: one sentence for a system voice, written to WAV (SystemVoiceSynth).
+@InvokeArg
+class SystemVoiceArgs {
+  var id: String? = null
+  var voice: String? = null
+  var lang: String? = null
+  var pitch: Double? = null
+  var text: String? = null
+}
+
 @InvokeArg
 class UpdateMediaSessionMetadataArgs {
   var sessionId: String? = null
@@ -103,6 +125,7 @@ class UpdateMediaSessionStateArgs {
   var position: Int? = null // in milliseconds
   var duration: Int? = null // in milliseconds
   var canHighlightPassage: Boolean? = null
+  var nativePlayout: Boolean? = null
 }
 
 @InvokeArg
@@ -635,13 +658,14 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(UpdateMediaSessionMetadataArgs::class.java)
         val title = args.title ?: ""
         val artist = args.artist ?: ""
+        val album = args.album ?: ""
 
         coroutineScope.launch {
             try {
                 val artworkBitmap = args.artwork?.let { loadArtworkFromUrl(it) }
                 // In-process update on the running service; never startService()
                 // — that throws "app is in background" once backgrounded.
-                MediaPlaybackService.pushMetadata(args.sessionId, title, artist, artworkBitmap)
+                MediaPlaybackService.pushMetadata(args.sessionId, title, artist, album, artworkBitmap)
                 invoke.resolve()
             } catch (e: Exception) {
                 invoke.reject("Failed to update metadata: ${e.message}")
@@ -665,6 +689,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 args.position?.toLong(),
                 args.duration?.toLong(),
                 args.canHighlightPassage,
+                args.nativePlayout,
             )
             invoke.resolve()
         } catch (e: Exception) {
@@ -701,6 +726,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 cancelIdleTimer()
                 MediaPlaybackService.currentTitle = FOREGROUND_SERVICE_TITLE
                 MediaPlaybackService.currentArtist = FOREGROUND_SERVICE_TEXT
+                MediaPlaybackService.currentAlbum = args.bookTitle ?: ""
                 // Set before the service starts: activateSession reads it to
                 // decide whether to take audio focus for this session.
                 MediaPlaybackService.ownsAudioFocus = args.ownsAudioFocus ?: true
@@ -833,11 +859,109 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    // KLib Reader: KLib's offline voices, synthesized with sherpa-onnx on the
+    // engine's own thread; the audio returns as base64 16-bit PCM.
+    @Command
+    fun local_voice_synthesize(invoke: Invoke) {
+        val args = invoke.parseArgs(LocalVoiceArgs::class.java)
+        val id = args.id ?: 0
+        val dir = args.dir
+        val text = args.text
+        if (dir.isNullOrEmpty() || text.isNullOrEmpty() || args.modelFile.isNullOrEmpty()) {
+            invoke.reject("Missing offline voice arguments")
+            return
+        }
+        LocalVoiceEngine.run {
+            if (LocalVoiceEngine.takeCancelled(id)) {
+                invoke.resolve(JSObject().apply { put("cancelled", true) })
+                return@run
+            }
+            try {
+                val audio = LocalVoiceEngine.synthesize(
+                    dir, args.kind ?: "kitten", args.modelFile!!, args.sid ?: 0, text
+                )
+                invoke.resolve(JSObject().apply {
+                    put("pcm", Base64.encodeToString(audio.pcm16, Base64.NO_WRAP))
+                    put("sampleRate", audio.sampleRate)
+                })
+            } catch (e: Throwable) {
+                Log.e(TAG, "Offline voice failed", e)
+                invoke.reject("Offline voice failed: ${e.message}")
+            }
+        }
+    }
+
+    @Command
+    fun local_voice_cancel(invoke: Invoke) {
+        val args = invoke.parseArgs(LocalVoiceArgs::class.java)
+        args.id?.let { LocalVoiceEngine.cancel(it) }
+        invoke.resolve()
+    }
+
+    @Command
+    fun local_voice_unload(invoke: Invoke) {
+        val dir = invoke.parseArgs(LocalVoiceArgs::class.java).dir
+        LocalVoiceEngine.run {
+            if (!dir.isNullOrEmpty()) LocalVoiceEngine.unload(dir)
+            invoke.resolve()
+        }
+    }
+
+    // KLib Reader: a system voice sentence as a WAV file's bytes plus where each
+    // word starts, for KLib's own speed-up (see SystemVoiceSynth).
+    @Command
+    fun system_voice_synthesize(invoke: Invoke) {
+        val args = invoke.parseArgs(SystemVoiceArgs::class.java)
+        val id = args.id
+        val text = args.text
+        if (id.isNullOrEmpty() || text.isNullOrEmpty()) {
+            invoke.reject("Missing system voice arguments")
+            return
+        }
+        val pitch = (args.pitch ?: 1.0).toFloat()
+        SystemVoiceSynth.synthesize(activity, id, args.voice, args.lang, pitch, text) { result, error ->
+            when {
+                result != null -> invoke.resolve(JSObject().apply {
+                    put("wav", Base64.encodeToString(result.wav, Base64.NO_WRAP))
+                    put("sampleRate", result.sampleRate)
+                    put("ranges", JSONArray(result.ranges.map { JSONArray(it.toList()) }))
+                })
+                error == "cancelled" -> invoke.resolve(JSObject().apply { put("cancelled", true) })
+                else -> invoke.reject(error ?: "System voice failed")
+            }
+        }
+    }
+
+    @Command
+    fun system_voice_cancel(invoke: Invoke) {
+        invoke.parseArgs(SystemVoiceArgs::class.java).id?.let { SystemVoiceSynth.cancel(it) }
+        invoke.resolve()
+    }
+
     private fun ensurePlayoutPlayer(): ExoPlayer {
         return playoutPlayer ?: ExoPlayer.Builder(activity).build().also { player ->
             player.addListener(playoutListener)
             player.setPlaybackSpeed(playoutRate)
             playoutPlayer = player
+            // The same as the "resume" and "pause" actions, for the media
+            // service to call while the WebView is frozen (#8141). Each is
+            // reported ahead of the Play or Pause the service relays next, a
+            // pause with where the audio stopped, so the page's clock neither
+            // counts the frozen time as played nor misses what played on.
+            MediaPlaybackService.playoutControl = { play ->
+                val current = playoutPlayer
+                if (play) {
+                    current?.play()
+                    if (current != null && playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("resumed", playoutCurrentIndex)
+                    }
+                } else if (current != null) {
+                    current.pause()
+                    if (playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("paused", playoutCurrentIndex, current.currentPosition)
+                    }
+                }
+            }
         }
     }
 
@@ -1002,11 +1126,12 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.clear()
     }
 
-    private fun emitPlayoutEvent(type: String, index: Int? = null) {
+    private fun emitPlayoutEvent(type: String, index: Int? = null, positionMs: Long? = null) {
         trigger("playout_events", JSObject().apply {
             put("type", type)
             put("session", playoutSession)
             index?.let { put("index", it) }
+            positionMs?.let { put("positionMs", it) }
         })
     }
     
@@ -1056,6 +1181,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             eventChannels.clear()
             speakingJobs.values.forEach { it.cancel() }
             speakingJobs.clear()
+            MediaPlaybackService.playoutControl = null
             playoutPlayer?.release()
             playoutPlayer = null
 

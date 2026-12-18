@@ -115,7 +115,7 @@ beforeEach(() => {
   account.plan = 'plus';
   anki.ankiStatus.mockReset().mockResolvedValue({ installed: true, granted: true });
   anki.ankiRequestPermission.mockReset().mockResolvedValue(true);
-  anki.ankiListDecks.mockReset().mockResolvedValue([{ id: 7, name: 'Readest Vocabulary' }]);
+  anki.ankiListDecks.mockReset().mockResolvedValue([{ id: 7, name: 'KLib Reader Vocabulary' }]);
   anki.ankiListNoteTypes.mockReset().mockResolvedValue([]);
   anki.ankiReadDeck.mockReset().mockResolvedValue({ notes: [], cards: [] });
   anki.ankiAddNotes.mockReset().mockImplementation(async (notes: unknown[]) => notes.length);
@@ -247,6 +247,53 @@ describe('VocabularyView', () => {
     );
   });
 
+  it('shows reimported editions as one book and includes words from both editions', () => {
+    const fromEdition = (word: string, bookHash: string, bookAuthor: string) =>
+      entry(word, {
+        occurrences: [{ sentence: word, at: 10, bookHash, bookTitle: 'Dune', bookAuthor }],
+      });
+    seed([
+      fromEdition('spice', 'dune-v1', 'Frank Herbert'),
+      fromEdition('sandworm', 'dune-v2', 'Frank Herbert'),
+      fromEdition('dunes', 'other-dune', 'Another Author'),
+      fromEdition('desert', 'unknown-dune', ''),
+    ]);
+    render(<VocabularyView />);
+    const select = screen.getByRole('combobox', { name: 'Book' });
+    expect(within(select).getAllByRole('option')).toHaveLength(4);
+    const editions = within(select).getByRole('option', { name: /Frank Herbert/ });
+    Object.assign(select.parentElement!, { scrollIntoView: vi.fn() });
+    fireEvent.change(select, { target: { value: (editions as HTMLOptionElement).value } });
+    expect(listWords().sort()).toEqual(['sandworm', 'spice']);
+  });
+
+  it('keeps a selected edition filtered when a new lookup supplies its author', () => {
+    const older = entry('sandworm', {});
+    const unrelated = entry('story', {
+      occurrences: [{ bookHash: 'fairy', bookTitle: 'Fairy Tales', sentence: 'A story.', at: 11 }],
+    });
+    seed([older, unrelated]);
+    render(<VocabularyView />);
+    const picker = screen.getByRole('combobox', { name: 'Book' });
+    Object.assign(picker.parentElement!, { scrollIntoView: vi.fn() });
+    fireEvent.change(picker, { target: { value: 'd' } });
+    expect(listWords()).toEqual(['sandworm']);
+
+    const complete = entry('spice', {
+      occurrences: [
+        {
+          bookHash: 'd',
+          bookTitle: 'Dune',
+          bookAuthor: 'Frank Herbert',
+          sentence: 'The spice.',
+          at: 12,
+        },
+      ],
+    });
+    act(() => seed([older, unrelated, complete]));
+    expect(listWords()).toEqual(['spice', 'sandworm']);
+  });
+
   it('brings the book chip fully into view before its picker opens', () => {
     // The chip sits last in a sideways-scrolling row; its picker lines up with
     // the chip's edge, so a half-hidden chip opens a half-hidden picker.
@@ -360,7 +407,7 @@ describe('VocabularyView Anki link', () => {
     const [notes] = anki.ankiAddNotes.mock.calls[0] as [
       { deck: string; fields: [string, string]; tags: string[] }[],
     ];
-    expect(notes.map((n) => n.deck)).toEqual(['Readest Vocabulary::English']);
+    expect(notes.map((n) => n.deck)).toEqual(['KLib Reader Vocabulary::English']);
     expect(notes.map((n) => n.fields[0].match(/>(\w+)</)?.[1])).toEqual(['spice']);
     expect(notes[0]!.tags).toEqual(
       expect.arrayContaining(['readest::lang::en', 'readest::learning']),
@@ -840,12 +887,12 @@ describe('VocabularyView Anki link', () => {
     beforeEach(() => {
       saved = useSettingsStore.getState();
       anki.ankiListDecks.mockResolvedValue([
-        { id: 7, name: 'Readest Vocabulary' },
+        { id: 7, name: 'KLib Reader Vocabulary' },
         { id: 9, name: 'German::Reading' },
       ]);
       anki.ankiListNoteTypes.mockResolvedValue([
         MINING,
-        { id: 5, name: 'Readest Vocabulary', fields: FIELDS },
+        { id: 5, name: 'KLib Reader Vocabulary', fields: FIELDS },
       ]);
     });
     afterEach(() => useSettingsStore.setState(saved));
@@ -903,7 +950,7 @@ describe('VocabularyView Anki link', () => {
       fireEvent.click(await syncButton());
       await waitFor(() => expect(anki.ankiAddNotes).toHaveBeenCalled());
       const [notes] = anki.ankiAddNotes.mock.calls[0] as [{ deck: string }[]];
-      expect(notes.map((n) => n.deck)).toEqual(['Readest Vocabulary::English']);
+      expect(notes.map((n) => n.deck)).toEqual(['KLib Reader Vocabulary::English']);
       await waitFor(() =>
         expect(dispatch).toHaveBeenCalledWith(
           'toast',
@@ -1526,9 +1573,9 @@ describe('VocabularyView Anki link', () => {
 
   it('reads the Readest deck together with its subdecks', async () => {
     anki.ankiListDecks.mockResolvedValue([
-      { id: 7, name: 'Readest Vocabulary' },
-      { id: 8, name: 'Readest Vocabulary::Dune' },
-      { id: 9, name: 'Readest Vocabulary 2' },
+      { id: 7, name: 'KLib Reader Vocabulary' },
+      { id: 8, name: 'KLib Reader Vocabulary::Dune' },
+      { id: 9, name: 'KLib Reader Vocabulary 2' },
     ]);
     renderWithMenu();
     await waitFor(() => expect(anki.ankiReadDeck).toHaveBeenCalledWith([7, 8], true));

@@ -13,11 +13,12 @@ import { REL } from '@/types/opds';
 import { isWebAppPlatform } from '@/services/environment';
 import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
+import { pickAudioLinks } from './audiobook';
 import { getOPDSCoverHref } from './cover';
 import { classifyAcquisitionLink, pickPreferredLink } from './formats';
-import { getOPDSBookMetadata } from './metadata';
+import { getOPDSBookMetadata, getOPDSLocalizedText } from './metadata';
 import type { OPDSSubscriptionState, PendingItem } from './types';
 import { MAX_CRAWL_DEPTH, MAX_FEEDS_PER_CRAWL, MAX_PAGES_PER_FEED } from './types';
 
@@ -47,6 +48,12 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
   return rels.some((r) => SAFE_ACQ_RELS.includes(r));
 }
 
+export function getAcquisitionLinks(pub: OPDSPublication): ValidAcqLink[] {
+  return pub.links
+    .filter(isSafeAcquisitionLink)
+    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+}
+
 /**
  * Pick the best acquisition link on a publication for unattended download.
  *
@@ -62,9 +69,7 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
  * Returns undefined when no usable link exists — the entry is skipped.
  */
 export function getAcquisitionLink(pub: OPDSPublication): ValidAcqLink | undefined {
-  const acqLinks = pub.links
-    .filter(isSafeAcquisitionLink)
-    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+  const acqLinks = getAcquisitionLinks(pub);
   if (acqLinks.length === 0) return undefined;
 
   const openAccess = acqLinks.filter((link) => {
@@ -128,9 +133,10 @@ export function collectNewEntries(
     const metadata = getOPDSBookMetadata(pub);
     items.push({
       entryId,
-      title: pub.metadata.title || acqLink.title || 'Untitled',
+      title: getOPDSLocalizedText(pub.metadata.title) || acqLink.title || 'Untitled',
       acquisitionHref: acqLink.href,
       coverHref: getOPDSCoverHref(pub),
+      audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
       metadata: Object.keys(metadata).length ? metadata : undefined,
       mimeType: acqLink.type ?? 'application/octet-stream',
       updated: pub.metadata.updated,
@@ -145,12 +151,10 @@ export function collectNewEntries(
  */
 async function fetchFeed(
   url: string,
-  username: string,
-  password: string,
-  customHeaders: Record<string, string>,
   catalog: OPDSCatalog,
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
   const useProxy = isWebAppPlatform();
+  const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, url);
   const res = await fetchWithAuth(
     url,
     username,
@@ -185,7 +189,7 @@ async function fetchFeed(
       : null;
     if (link?.getAttribute('href')) {
       const resolvedURL = resolveURL(link.getAttribute('href')!, responseURL);
-      return fetchFeed(resolvedURL, username, password, customHeaders, catalog);
+      return fetchFeed(resolvedURL, catalog);
     }
   } else {
     try {
@@ -282,9 +286,6 @@ export function getSubsectionURLs(feed: OPDSFeed, baseURL: string): string[] {
 interface CrawlContext {
   catalog: OPDSCatalog;
   knownIds: Set<string>;
-  username: string;
-  password: string;
-  customHeaders: Record<string, string>;
   visited: Set<string>;
   /** Follow subsection navigation entries (directory-style catalogs). */
   crawlNav: boolean;
@@ -334,13 +335,7 @@ async function crawlFeeds(
   let fetches = 1; // the start feed was already fetched by the caller
   while (queue.length > 0 && fetches < MAX_FEEDS_PER_CRAWL) {
     const node = queue.shift()!;
-    const next = await fetchFeed(
-      node.url,
-      ctx.username,
-      ctx.password,
-      ctx.customHeaders,
-      ctx.catalog,
-    );
+    const next = await fetchFeed(node.url, ctx.catalog);
     fetches++;
     if (!next) continue;
     processFeed(next.feed, next.baseURL, node.depth, node.page);
@@ -356,14 +351,7 @@ async function crawlFeeds(
 
 /** Throws, or resolves false, when the catalog's root feed can't be read. */
 export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
-  const root = await fetchFeed(
-    catalog.url,
-    catalog.username ?? '',
-    catalog.password ?? '',
-    customHeaders,
-    catalog,
-  );
+  const root = await fetchFeed(catalog.url, catalog);
   if (!root) return false;
   // JSON is cast to a feed unchecked, so any JSON page would otherwise pass.
   const { navigation, publications, groups, links } = root.feed;
@@ -386,20 +374,14 @@ export async function checkFeedForNewItems(
   state: OPDSSubscriptionState,
 ): Promise<PendingItem[]> {
   const knownIds = new Set(state.knownEntryIds);
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
-  const username = catalog.username ?? '';
-  const password = catalog.password ?? '';
   const visited = new Set<string>([catalog.url]);
 
-  const root = await fetchFeed(catalog.url, username, password, customHeaders, catalog);
+  const root = await fetchFeed(catalog.url, catalog);
   if (!root) return [];
 
   const ctx: CrawlContext = {
     catalog,
     knownIds,
-    username,
-    password,
-    customHeaders,
     visited,
     crawlNav: false,
   };
@@ -408,7 +390,7 @@ export async function checkFeedForNewItems(
   if (newestURL) {
     if (!visited.has(newestURL)) {
       visited.add(newestURL);
-      const newest = await fetchFeed(newestURL, username, password, customHeaders, catalog);
+      const newest = await fetchFeed(newestURL, catalog);
       if (newest && feedHasContent(newest.feed)) return crawlFeeds(newest, ctx);
     }
     // Broken or empty "by newest" feed: fall back to the root feed's own

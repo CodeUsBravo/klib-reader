@@ -23,6 +23,10 @@ const h = vi.hoisted(() => ({
   customInit: true,
   customVoices: null as TTSVoice[] | null,
   customArgs: [] as unknown[],
+  localClient: null as Record<string, unknown> | null,
+  localVoices: [] as TTSVoice[],
+  systemInit: true,
+  systemArgs: null as unknown[] | null,
 }));
 
 function mockClient(name: string): TTSClient {
@@ -97,6 +101,38 @@ vi.mock('@/services/tts/BufferedTTSClient', () => ({
     this: Record<string, unknown>,
     ...args: unknown[]
   ) {
+    // KLib's offline voices: none downloaded in these tests.
+    if ((args[0] as { id: string }).id === 'klib-local') {
+      Object.assign(this, mockClient('klib-local'), bufferedExtras());
+      (this['init'] as ReturnType<typeof vi.fn>).mockImplementation(async function (this: {
+        initialized: boolean;
+      }) {
+        this.initialized = h.localVoices.length > 0;
+        return this.initialized;
+      });
+      (this['getAllVoices'] as ReturnType<typeof vi.fn>).mockImplementation(
+        async () => h.localVoices,
+      );
+      (this['getVoices'] as ReturnType<typeof vi.fn>).mockImplementation(async () =>
+        h.localVoices.length
+          ? [{ id: 'klib-local', name: 'KLib offline voices', voices: h.localVoices }]
+          : [],
+      );
+      h.localClient = this;
+      return;
+    }
+    // KLib: Android's system voices through the buffered client.
+    if ((args[0] as { id: string }).id === 'native-tts') {
+      Object.assign(this, mockClient('native-tts'), bufferedExtras());
+      (this['init'] as ReturnType<typeof vi.fn>).mockImplementation(async function (this: {
+        initialized: boolean;
+      }) {
+        this.initialized = h.systemInit;
+        return h.systemInit;
+      });
+      h.systemArgs = args;
+      return;
+    }
     if ((args[0] as { id: string }).id === 'custom-tts') {
       Object.assign(this, mockClient('custom-tts'), bufferedExtras());
       (this['init'] as ReturnType<typeof vi.fn>).mockImplementation(async function (this: {
@@ -131,6 +167,16 @@ vi.mock('@/services/tts/BufferedTTSClient', () => ({
     h.readestClient = this;
   }),
 }));
+vi.mock('@/services/tts/providers/local', () => ({
+  LocalVoiceProvider: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    this['id'] = 'klib-local';
+  }),
+}));
+vi.mock('@/services/tts/providers/system', () => ({
+  SystemVoiceProvider: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    this['id'] = 'native-tts';
+  }),
+}));
 vi.mock('@/services/tts/providers/readest', () => ({
   ReadestVoiceProvider: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
     Object.assign(this, { id: 'readest-tts', warmup: h.warmup });
@@ -160,6 +206,7 @@ vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: 'highlightFn
 vi.mock('@/utils/node', () => ({ createRejectFilter: vi.fn(() => () => 1) }));
 
 import { TTSController } from '@/services/tts/TTSController';
+import { NativeTTSClient } from '@/services/tts/NativeTTSClient';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { CachingProvider } from '@/services/tts/providers/cache';
 import { createBookTTSCacheStore } from '@/services/tts/providers/bookCacheStore';
@@ -189,6 +236,9 @@ beforeEach(() => {
   h.readestVoices = READEST_VOICES;
   h.customInit = true;
   h.customVoices = null;
+  h.localVoices = [];
+  h.systemInit = true;
+  h.systemArgs = null;
   h.warmup.mockReset();
   vi.mocked(TTSUtils.getPreferredClient).mockReturnValue(null);
   vi.mocked(TTSUtils.getPreferredClientForLang).mockReturnValue(null);
@@ -463,5 +513,79 @@ describe('custom TTS services', () => {
     expect(custom().setParagraphGap).toHaveBeenCalledWith(0.5);
     expect(custom().clearDownloads).toHaveBeenCalledTimes(1);
     expect(custom().shutdown).toHaveBeenCalled();
+  });
+});
+
+describe('KLib offline voices', () => {
+  const KITTEN = [{ id: 'kitten-nano-en:1', name: 'Bella (Kitten nano)', lang: 'en-US' }];
+  const local = () => h.localClient as unknown as TTSClient;
+
+  test('with none downloaded, Edge stays the default engine', async () => {
+    await controller.init();
+    expect(controller.ttsClient.name).toBe('edge-tts');
+    expect(controller.ttsLocalVoices).toEqual([]);
+  });
+
+  test('a downloaded voice is the default engine, so reading works offline', async () => {
+    h.localVoices = KITTEN;
+    await controller.init();
+    expect(controller.ttsClient).toBe(local());
+    expect(controller.ttsLocalVoices).toEqual(KITTEN);
+  });
+
+  test('a book in a language with no offline voice is read by Edge', async () => {
+    h.localVoices = KITTEN;
+    await controller.init();
+    await controller.setLang('pt');
+    expect(controller.ttsClient.name).toBe('edge-tts');
+  });
+
+  test('a voice downloaded while reading is listed first and can be picked', async () => {
+    h.customInit = false;
+    h.readestInit = false;
+    await controller.init();
+    expect(controller.ttsClient.name).toBe('edge-tts');
+    h.localVoices = KITTEN;
+    const groups = await controller.getVoices('en');
+    expect(groups[0]?.id).toBe('klib-local');
+    await controller.setVoice('kitten-nano-en:1', 'en');
+    expect(controller.ttsClient).toBe(local());
+    expect(TTSUtils.setPreferredClient).toHaveBeenCalledWith('klib-local', expect.anything());
+  });
+});
+
+describe('KLib: Android system voices with the clear speed-up', () => {
+  const android = { isAndroidApp: true, isIOSApp: false } as unknown as AppService;
+  const nativeMock = () =>
+    vi.mocked(NativeTTSClient).mockImplementation(function (this: Record<string, unknown>) {
+      Object.assign(this, mockClient('native-tts'));
+    } as unknown as () => NativeTTSClient);
+
+  test('on Android they read through the buffered client, uncached', async () => {
+    nativeMock();
+    const c = new TTSController(android, view, true);
+    expect(h.systemArgs?.[0]).toMatchObject({ id: 'native-tts' });
+    expect(h.systemArgs?.[0]).not.toBeInstanceOf(CachingProvider);
+    expect(NativeTTSClient).not.toHaveBeenCalled();
+    await c.init();
+    expect(c.ttsNativeClient?.initialized).toBe(true);
+    expect(c.ttsNativeClient).not.toBeInstanceOf(NativeTTSClient);
+  });
+
+  test('an engine that cannot write audio reads with Android speech as before', async () => {
+    nativeMock();
+    h.systemInit = false;
+    const c = new TTSController(android, view, true);
+    await c.init();
+    expect(c.ttsNativeClient).toBeInstanceOf(NativeTTSClient);
+    expect(c.ttsNativeClient?.initialized).toBe(true);
+  });
+
+  test('iOS keeps its native speech client', () => {
+    nativeMock();
+    const ios = { isAndroidApp: false, isIOSApp: true } as unknown as AppService;
+    const c = new TTSController(ios, view, true);
+    expect(h.systemArgs).toBeNull();
+    expect(c.ttsNativeClient).toBeInstanceOf(NativeTTSClient);
   });
 });

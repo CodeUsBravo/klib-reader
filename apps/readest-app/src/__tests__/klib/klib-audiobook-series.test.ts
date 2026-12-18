@@ -8,7 +8,7 @@ const meta = (
   native: IAudioMetadata['native'] = {},
 ): IAudioMetadata =>
   ({
-    common: { track: { no: null, of: null }, disk: { no: null, of: null }, ...common },
+    common: { ...common },
     native,
     format: {},
     quality: { warnings: [] },
@@ -49,7 +49,9 @@ describe('KLib audiobooks: series from the tags', () => {
 
   it('reads the movement tags audiobook tools write the series in', () => {
     expect(
-      readKLibAudioSeries(meta({ movement: 'Wheel of Time', movementIndex: { no: 4, of: 14 } })),
+      readKLibAudioSeries(
+        meta({ movement: 'Wheel of Time', movementNumber: 4, movementTotal: 14 }),
+      ),
     ).toEqual({ series: 'Wheel of Time', seriesIndex: 4 });
   });
 

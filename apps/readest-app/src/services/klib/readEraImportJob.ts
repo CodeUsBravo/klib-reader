@@ -12,14 +12,17 @@ import type { ClosableFile } from '@/utils/file';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useVocabularyStore } from '@/store/vocabularyStore';
 import { fullMD5 } from '@/utils/md5';
 import {
   extractReadEraLibrary,
   parseReadEraBackup,
   parseReadEraCollections,
+  parseReadEraWords,
 } from '@/utils/readera';
 import {
   type ReadEraLibraryChanges,
+  type ReadEraLibraryMatch,
   type ReadEraMatchKind,
   applyReadEraToBook,
   collectionByDoc,
@@ -28,6 +31,13 @@ import {
   matchReadEraLibrary,
   readEraImportOrder,
 } from './readEraLibrary';
+import {
+  type ReadEraWordBook,
+  type ReadEraWordsResult,
+  importReadEraWords,
+  readEraWordPlacesByDoc,
+  unplacedReadEraWords,
+} from './readEraWords';
 
 export type ReadEraJobStatus =
   | 'idle'
@@ -59,6 +69,10 @@ export interface ReadEraImportSummary {
   /** Notes placed no better than the start of their chapter. */
   notesUnplaced: number;
   positions: number;
+  /** KLib Reader: ReadEra's dictionary words brought into KLib's Dictionary. */
+  dictionary: ReadEraWordsResult;
+  /** Dictionary sentences given their place in their book. */
+  wordsPlaced: number;
   /** Books that could not be opened. */
   failed: string[];
   /** Backup books not in the library, the ones with most notes first. */
@@ -161,7 +175,35 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
         await useLibraryStore.getState().updateBooks(envConfig, changed);
       }
 
-      const queue = readEraImportOrder(matches);
+      // KLib Reader: the dictionary words, with the books found above.
+      const words = parseReadEraWords(content);
+      const bookByDoc = new Map<string, ReadEraWordBook>();
+      for (const doc of docs) {
+        if (doc.uri)
+          bookByDoc.set(doc.uri, { title: doc.title || doc.fileName, author: doc.author });
+      }
+      for (const { doc, book } of matches) {
+        if (doc.uri) {
+          bookByDoc.set(doc.uri, { hash: book.hash, title: book.title, author: book.author });
+        }
+      }
+      let dictionary: ReadEraWordsResult = { words: 0, withNotes: 0, added: 0 };
+      if (words.length && !signal.aborted) {
+        try {
+          dictionary = await importReadEraWords(appService, words, (uri) =>
+            uri ? bookByDoc.get(uri) : undefined,
+          );
+        } catch (error) {
+          console.warn('ReadEra import: could not bring the dictionary words', error);
+        }
+      }
+      const wordPlaces = readEraWordPlacesByDoc(words);
+      const wordsToPlace = (match: ReadEraLibraryMatch) =>
+        match.doc.uri
+          ? unplacedReadEraWords(wordPlaces.get(match.doc.uri) ?? [], match.book.hash)
+          : [];
+
+      const queue = readEraImportOrder(matches, (match) => wordsToPlace(match).length > 0);
       summary = {
         docs: docs.length,
         matched: matches.length,
@@ -172,6 +214,8 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
         notesAdded: 0,
         notesUnplaced: 0,
         positions: 0,
+        dictionary,
+        wordsPlaced: 0,
         failed: [],
         missing: unmatchedDocs
           .map((doc) => ({
@@ -194,8 +238,15 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
         const book = (position !== undefined ? current[position] : undefined) ?? match.book;
         set({ current: book.title });
         try {
-          const result = await importReadEraNotesIntoBook(appService, settings, book, match.doc);
+          const result = await importReadEraNotesIntoBook(
+            appService,
+            settings,
+            book,
+            match.doc,
+            wordsToPlace(match),
+          );
           summary!.notesAdded += result.added;
+          summary!.wordsPlaced += result.wordsPlaced ?? 0;
           summary!.notesUnplaced += result.unmatched;
           if (result.located) summary!.positions += 1;
         } catch (error) {
@@ -224,6 +275,7 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
         }
         await openBook(match);
       }
+      if (summary.wordsPlaced) await useVocabularyStore.getState().flush();
       set({
         status: signal.aborted ? 'stopped' : 'done',
         current: undefined,

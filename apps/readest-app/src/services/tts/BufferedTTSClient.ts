@@ -9,7 +9,7 @@ import { TTSUtils } from './TTSUtils';
 import { groupProviderVoices } from './voiceGroups';
 import { alignBoundariesToSpeech, findBoundaryIndexAtTime } from './wordHighlight';
 import { applyEdgeFade, findSpeechBounds } from './pcm';
-import { timeStretch } from './timeStretch';
+import { timeStretchInWorker } from './timeStretchWorker';
 import { DEFAULT_PARAGRAPH_GAP_SEC, DEFAULT_SENTENCE_GAP_SEC, gapAfterSentence } from './gap';
 import {
   calibrateVoiceRate,
@@ -34,7 +34,7 @@ import { TTSAudioBuffer, WebAudioPlayer, WebAudioPlayerEvent } from './WebAudioP
 // and duration bookkeeping. A new engine is just a new SpeechProvider.
 //
 // Playback pipeline: synthesize MP3 (cached at rate 1.0) -> decode -> trim
-// silence -> pitch-preserving time-stretch to the playback rate -> schedule gaplessly on
+// silence -> time-stretch (Sonic) to the playback rate -> schedule gaplessly on
 // the shared AudioContext. Marks are dispatched when a chunk becomes AUDIBLE
 // (player chunk-start events ride source onended, which keeps working with
 // the screen off), not when it is fetched — schedule-ahead would otherwise
@@ -275,8 +275,10 @@ export class BufferedTTSClient implements TTSClient {
       { startAfterPreviousSec: this.#paragraphGapSec },
     );
     this.#activeGeneration = generation;
-    await this.#player.ensureContext();
+    // Before the context wakes, which takes a moment: a Pause meanwhile must
+    // reach the player.
     this.#isPlaying = true;
+    await this.#player.ensureContext();
 
     this.#runScheduler(marks, signal, generation, queue, chunkMeta);
 
@@ -298,7 +300,7 @@ export class BufferedTTSClient implements TTSClient {
           if (located && meta.req && this.provider instanceof CachingProvider) {
             // The sentence audibly played: record its cache key against the
             // section manifest so a fully covered section can compact.
-            void this.provider.recordMark(located.sectionIndex, located.sentenceIndex, meta.req);
+            void this.provider.recordMark(located.sectionIndex, located.ordinal, meta.req);
           }
           this.#startWordTracking(generation, event.index, meta);
           yield {
@@ -324,8 +326,8 @@ export class BufferedTTSClient implements TTSClient {
       // lingering listener would push a stale 'Aborted' into a dead queue.
       if (abortHandler) signal.removeEventListener('abort', abortHandler);
       this.#stopWordTracking();
-      this.#isPlaying = false;
       if (this.#activeGeneration === generation) {
+        this.#isPlaying = false;
         this.#activeGeneration = null;
         this.#activeQueue = null;
         this.#player.abortSession();
@@ -632,7 +634,7 @@ export class BufferedTTSClient implements TTSClient {
     // createMonoBuffer copies, so no mutation can reach the decoded buffer.
     const trimmed = channel.subarray(startSample, endSample);
     const trimmedDurationSec = trimmed.length / sampleRate;
-    const samples = rate !== 1 ? timeStretch(trimmed, sampleRate, rate) : trimmed;
+    const samples = rate !== 1 ? await timeStretchInWorker(trimmed, sampleRate, rate) : trimmed;
     const buffer = await player.createMonoBuffer(samples, sampleRate);
     // Silence-trimmed edges sit on non-zero samples; fade the buffer's own copy
     // so chunk starts/ends don't click against the inter-sentence gap.
@@ -727,7 +729,7 @@ export class BufferedTTSClient implements TTSClient {
   }
 
   async setRate(rate: number) {
-    // Web path: applied client-side via the time-stretch at schedule time;
+    // Web path: applied client-side via time-stretch (Sonic) at schedule time;
     // takes effect on the next speak() session (the controller restarts
     // playback on rate changes). Native path: applied live by the AVPlayer.
     this.#rate = rate;

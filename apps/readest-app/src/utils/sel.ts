@@ -1143,13 +1143,13 @@ export const getTextFromRange = (range: Range, rejectTags: string[] = []): strin
     fragment,
     NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
     {
-      acceptNode: (node) => {
-        const parent = node.parentElement;
-        if (rejectTags.includes(parent?.tagName.toLowerCase() || '')) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      },
+      // Rejecting the element skips all of it: markup nested in an <rt>, or
+      // the <rt>s inside an <rtc>.
+      acceptNode: (node) =>
+        node.nodeType === Node.ELEMENT_NODE &&
+        rejectTags.includes((node as Element).tagName.toLowerCase())
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
     },
   );
 
@@ -1190,11 +1190,11 @@ const isBoldWeight = (weight: string) =>
 // line break at each block boundary or <br>. getTextFromRange keeps raw
 // text-node values, whose source-formatting newlines would read as paragraph
 // breaks.
-export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
+export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string): TextRun[] => {
   const doc = range.startContainer.ownerDocument;
   const win = doc?.defaultView;
   if (!doc || !win || getPdfTextLayer(range)) {
-    return [{ text: getTextFromRange(range, ['rt']), bold: false, italic: false }];
+    return [{ text: getTextFromRange(range, ['rt', 'rp', 'rtc']), bold: false, italic: false }];
   }
 
   const styleOf = (el: Element) => win.getComputedStyle(el);
@@ -1247,6 +1247,8 @@ export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
   };
 
   const root = range.commonAncestorContainer;
+  const rootElement = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
+  if (excludeSelector && rootElement?.closest(excludeSelector)) return runs;
   if (root.nodeType === Node.TEXT_NODE) {
     addText(root as Text);
     return runs;
@@ -1256,7 +1258,11 @@ export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
       if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
       if (node.nodeType === Node.ELEMENT_NODE) {
         const el = node as Element;
-        if (/^(rt|rp)$/i.test(el.tagName) || styleOf(el).display === 'none') {
+        if (
+          (excludeSelector && el.matches(excludeSelector)) ||
+          /^(rt|rp|rtc)$/i.test(el.tagName) ||
+          styleOf(el).display === 'none'
+        ) {
           return NodeFilter.FILTER_REJECT;
         }
       }
@@ -1273,7 +1279,7 @@ export const getRenderedRunsFromRange = (range: Range): TextRun[] => {
   return runs;
 };
 
-export const getRenderedTextFromRange = (range: Range): string =>
-  getRenderedRunsFromRange(range)
+export const getRenderedTextFromRange = (range: Range, excludeSelector?: string): string =>
+  getRenderedRunsFromRange(range, excludeSelector)
     .map((run) => run.text)
     .join('');

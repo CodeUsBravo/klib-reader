@@ -42,6 +42,10 @@ vi.mock('@/services/opds/cover', () => ({
   applyOPDSCover: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock('@/services/bookorbit/autoPair', () => ({
+  autoPairBookOrbitFromOPDS: vi.fn().mockResolvedValue(true),
+}));
+
 vi.mock('@/services/opds/subscriptionState', () => ({
   loadSubscriptionState: vi.fn().mockResolvedValue({
     catalogId: 'cat-1',
@@ -66,7 +70,9 @@ import { checkFeedForNewItems } from '@/services/opds/feedChecker';
 import { saveSubscriptionState, loadSubscriptionState } from '@/services/opds/subscriptionState';
 import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover } from '@/services/opds/cover';
+import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { downloadFile } from '@/libs/storage';
+import { probeAuth } from '@/app/opds/utils/opdsReq';
 import { MAX_RETRY_ATTEMPTS, PERSIST_BATCH_SIZE } from '@/services/opds/types';
 
 const createMockAppService = () =>
@@ -213,6 +219,39 @@ describe('OPDS auto-download orchestrator', () => {
     expect(vi.mocked(downloadFile).mock.calls[0]![0]).toMatchObject({
       skipSslVerification: false,
     });
+  });
+
+  // #8711: a catalog signed in through its OPDS Authentication Document.
+  // Not its saved password, and not to a host the feed links elsewhere.
+  it("downloads with the catalog's sign-in token on its own origin only", async () => {
+    vi.mocked(checkFeedForNewItems).mockResolvedValue(
+      ['https://shelf.example.com/dl/1.epub', 'https://cdn.example.net/dl/2.epub'].map(
+        (acquisitionHref, i) => ({
+          entryId: `urn:shelf:${i}`,
+          title: `Issue ${i}`,
+          acquisitionHref,
+          mimeType: 'application/epub+zip',
+          baseURL: 'https://shelf.example.com/opds',
+        }),
+      ),
+    );
+    const catalog: OPDSCatalog = {
+      id: 'cat-1',
+      name: 'Shelf',
+      url: 'https://shelf.example.com/opds',
+      username: 'reader',
+      password: 'secret',
+      autoDownload: true,
+      accessToken: 'AT',
+    };
+
+    vi.mocked(downloadFile).mockClear();
+    vi.mocked(probeAuth).mockClear();
+    await syncSubscribedCatalogs([catalog], appService, []);
+    const headers = vi.mocked(downloadFile).mock.calls.map(([{ headers }]) => headers);
+    expect(headers[0]).toMatchObject({ Authorization: 'Bearer AT' });
+    expect(headers[1]).not.toHaveProperty('Authorization');
+    expect(probeAuth).not.toHaveBeenCalled();
   });
 
   it('applies the feed-provided cover to the imported book (issue #5270)', async () => {
@@ -781,5 +820,36 @@ describe('OPDS auto-download orchestrator', () => {
     // Third strike: permanently skipped, not queued for a fourth attempt.
     expect(savedState.failedEntries.map((fe) => fe.entryId)).not.toContain('urn:shelf:doomed');
     expect(savedState.knownEntryIds).toContain('urn:shelf:doomed');
+  });
+
+  // Auto-download imports a BookOrbit entry the same way the catalog's
+  // download button does, so it pairs the narration the same way (#8684).
+  it('pairs the BookOrbit audiobook of an auto-downloaded entry', async () => {
+    freshStatePerLoad();
+    vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+    const audioHref = 'https://bo.example.com/api/v1/opds/42/download?fileId=2';
+    vi.mocked(checkFeedForNewItems).mockResolvedValue([
+      {
+        entryId: 'urn:bo:42',
+        title: 'Paired Novel',
+        acquisitionHref: '/api/v1/opds/42/download?fileId=1',
+        audioHrefs: [audioHref],
+        mimeType: 'application/epub+zip',
+        baseURL: 'https://bo.example.com/opds',
+      },
+    ]);
+    const catalogs: OPDSCatalog[] = [
+      { id: 'cat-1', name: 'BookOrbit', url: 'https://bo.example.com/opds', autoDownload: true },
+    ];
+
+    const result = await syncSubscribedCatalogs(catalogs, appService, []);
+
+    expect(result.totalNewBooks).toBe(1);
+    expect(autoPairBookOrbitFromOPDS).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: 'abc123' }),
+      [audioHref],
+      appService,
+      expect.anything(),
+    );
   });
 });

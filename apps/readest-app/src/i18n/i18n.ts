@@ -17,7 +17,7 @@ const brandPostProcessor = {
     if (typeof value !== 'string') return value;
     // ReadEra's name for the word list (design A); English UI only.
     if (value === 'Vocabulary') return 'Dictionary';
-    return value.replace(/\bReadest\b/g, 'KLib Reader');
+    return value.replace(/\bReadest\b/g, 'KLib Reader').replace(/\breadest:\/\//g, 'klibreader://');
   },
 };
 

@@ -28,17 +28,15 @@ afterEach(() => {
 });
 
 describe('buildOneDriveProvider', () => {
-  test('falls back to the baked official client id when the env override is unset', async () => {
+  // KLib Reader bakes in no Microsoft client (Readest's would show Readest's name
+  // on the sign-in page), so OneDrive stays off until a build sets one.
+  test('has no client id and builds nothing when the env override is unset', async () => {
     vi.stubEnv('NEXT_PUBLIC_MICROSOFT_CLIENT_ID', '');
-    // The baked default is a GUID (the Azure Application (client) ID).
-    expect(getMicrosoftClientId()).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    );
-    // With a baked default + keychain, OneDrive builds even without an env override.
+    expect(getMicrosoftClientId()).toBeUndefined();
     vi.mocked(isWebAppPlatform).mockReturnValue(false);
     vi.mocked(isTauriAppPlatform).mockReturnValue(true);
     vi.mocked(isSyncKeychainAvailable).mockResolvedValue({ available: true });
-    expect(await buildOneDriveProvider()).not.toBeNull();
+    expect(await buildOneDriveProvider()).toBeNull();
   });
 
   test('the env override wins over the baked default', () => {
@@ -56,13 +54,10 @@ describe('buildOneDriveProvider', () => {
     expect(isSyncKeychainAvailable).not.toHaveBeenCalled();
   });
 
-  test('web: builds with the baked client id when the env override is unset', async () => {
+  test('web: builds nothing when no client id is set', async () => {
     vi.stubEnv('NEXT_PUBLIC_MICROSOFT_CLIENT_ID', '');
     vi.mocked(isWebAppPlatform).mockReturnValue(true);
-    const provider = await buildOneDriveProvider();
-    expect(provider).not.toBeNull();
-    expect(provider?.rootPath).toBe('/');
-    expect(isSyncKeychainAvailable).not.toHaveBeenCalled();
+    expect(await buildOneDriveProvider()).toBeNull();
   });
 
   test('returns null off-Tauri (no secure token storage for the refresh token)', async () => {

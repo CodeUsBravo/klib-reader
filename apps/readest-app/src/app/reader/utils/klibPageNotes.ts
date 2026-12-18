@@ -303,7 +303,8 @@ const sectionDocument = (source: KLibPageNotesSource, index: number) => {
 };
 
 const resolveNotes = async (doc: Document, source: KLibPageNotesSource): Promise<PageNote[]> => {
-  const section = source.book.sections[source.sectionIndex];
+  // A book still loading (or a stand-in in tests) may have no sections yet.
+  const section = source.book.sections?.[source.sectionIndex];
   const notes: PageNote[] = [];
   for (const a of Array.from(doc.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
     try {

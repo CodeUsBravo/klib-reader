@@ -48,6 +48,13 @@ vi.mock('@/utils/access', () => ({
   getTranslationQuota: vi.fn(() => 1000),
 }));
 
+// KLib Reader turns accounts off, which lets its web proxies answer without a
+// token (see klib-no-premium.test.ts); these tests cover the upstream rules.
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+}));
+
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
@@ -1074,6 +1081,36 @@ describe('azureProvider', () => {
     // Nothing may be dropped or reordered when the pieces are stitched back.
     expect(sentTexts.join('')).toBe(long);
     expect(result).toBe(sentTexts.map((text) => `<${text}>`).join(''));
+  });
+
+  it('cuts a long text between sentences, not at the A. of A. D. (#8462)', async () => {
+    const sentTexts: string[] = [];
+    mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (String(url).includes('endpoint=auth')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ig: 'IG1',
+            iid: 'translator.5025',
+            key: '1',
+            token: 't',
+            expiresAt: Date.now() + 3_600_000,
+          }),
+        };
+      }
+      sentTexts.push(new URLSearchParams(init.body as string).get('text')!);
+      return { ok: true, status: 200, json: async () => [{ translations: [{ text: 'x' }] }] };
+    });
+
+    // The last ". " within the first 1000 characters is the one after "century A".
+    const filler = 'The quick brown fox jumps over the lazy dog. '.repeat(17);
+    const sentence =
+      'There has been greater agreement as to the probability that the third portion of the Hebrew Bible, the Writings, did not attain to full canonicity prior to the end of the first century A. D., though it is not clear whether this occurred at the rabbinic Council of Jamnia (A. D. 90).';
+    const { azureProvider } = await import('@/services/translators/providers/azure');
+    await azureProvider.translate([filler + sentence], 'en', 'fr', 'user-token');
+
+    expect(sentTexts).toEqual([filler, sentence]);
   });
 
   it('never exceeds the concurrency the proxy allows', async () => {
