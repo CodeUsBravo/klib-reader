@@ -153,10 +153,21 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            # A version tag (klib-v...) makes one full release shared with the
+            # KLib Desktop workflow: add the APK if that one made it first.
             tag="${GITHUB_REF_NAME}"
-          else
-            tag="klib-android-${VERSION}-${GITHUB_RUN_NUMBER}"
+            if gh release view "$tag" > /dev/null 2>&1; then
+              gh release upload "$tag" "$APK" --clobber
+              exit 0
+            fi
+            gh release create "$tag" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "KLib Reader ${VERSION}" \
+              --notes "Android: download the APK on your phone and open it to install. Windows and Linux installers are added here by the KLib Desktop build." \
+              || gh release upload "$tag" "$APK" --clobber
+            exit 0
           fi
+          tag="klib-android-${VERSION}-${GITHUB_RUN_NUMBER}"
           # "Re-run" repeats an old build (same number, same code): say so plainly.
           if gh release view "$tag" > /dev/null 2>&1; then
             echo "::error::Release $tag already exists. This looks like a re-run of an old build, which builds the old code again. Use Run workflow on the KLib Android page to build the latest code. (The APK of this run is still attached to it above.)"
