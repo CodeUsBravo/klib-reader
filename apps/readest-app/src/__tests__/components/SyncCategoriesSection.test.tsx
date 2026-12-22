@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 vi.mock('@/klib', async (orig) => ({
   ...(await orig<typeof import('@/klib')>()),
   KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
 }));
 
 import type { UserPlan } from '@/types/quota';

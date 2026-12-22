@@ -14,10 +14,12 @@ describe('buildAnnotationUrl', () => {
     expect(url.startsWith('klibreader://book/abc/annotation/n1')).toBe(true);
   });
 
-  it('builds the HTTPS web URL when linkType is "web"', () => {
+  // KLib Reader has no web version yet (KLIB_WEB_URL is empty): a "web" link
+  // would be a bare path, so it is the app link instead.
+  it('builds the app link when linkType is "web" and there is no web version', () => {
     const url = buildAnnotationUrl(link, 'web');
-    expect(url.startsWith('https://')).toBe(true);
-    expect(url).toContain('/o/book/abc/annotation/n1');
+    expect(url).toBe(buildAnnotationUrl(link, 'app'));
+    expect(url).toContain('/annotation/n1');
   });
 
   it('preserves the cfi query for both link types', () => {

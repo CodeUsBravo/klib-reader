@@ -35,6 +35,7 @@
       "!**/fastlane/**",
       "!apps/readest-app/public/*.js",
       "!apps/readest-app/public/vendor/**",
+      "!apps/readest-app/public/klib/libarchive/**",
       "!apps/readest-app/src-tauri/plugins/tauri-plugin-turso/**",
       "!apps/readest-app/src-tauri/plugins/tauri-plugin-webview-upgrade/**",
       "!**/*.mjs",

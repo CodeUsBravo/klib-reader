@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { Book } from '@/types/book';
 import type { OPDSCatalog } from '@/types/opds';

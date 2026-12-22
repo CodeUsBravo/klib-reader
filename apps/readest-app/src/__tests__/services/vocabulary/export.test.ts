@@ -46,7 +46,7 @@ describe('toAnkiText', () => {
       '<div style="font-size:1.6em">Serendipity</div><div>It was pure <b>serendipity</b> that we met.</div>',
     );
     expect(back).toBe('意外发现<br><small>The Alchemist — Paulo Coelho</small>');
-    expect(tags).toBe('readest The_Alchemist');
+    expect(tags).toBe('klib The_Alchemist');
   });
 
   it("puts a word's dictionary entry under the book line, on one line of the file", () => {

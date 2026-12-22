@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 
 import LibraryEmptyState from '@/app/library/components/LibraryEmptyState';
 
@@ -47,6 +53,16 @@ describe('LibraryEmptyState', () => {
     expect(screen.getByText(/drop a book anywhere on this window/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Import Books' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in to sync your library' })).toBeTruthy();
+  });
+
+  it('speaks of audiobooks in the empty Audiobooks view', () => {
+    useEnvMock.mockReturnValue({ appService: { isMobile: true } });
+    useAuthMock.mockReturnValue({ user: null });
+    render(<LibraryEmptyState onImport={vi.fn()} audiobooks />);
+
+    expect(screen.getByRole('heading', { name: 'No audiobooks yet' })).toBeTruthy();
+    expect(screen.queryByText(/pick a book/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Import Books' })).toBeTruthy();
   });
 
   it('renders mobile description (no drag-drop language) when appService.isMobile', () => {

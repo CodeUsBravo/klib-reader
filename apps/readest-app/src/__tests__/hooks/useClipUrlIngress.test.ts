@@ -4,6 +4,12 @@ import { renderHook } from '@testing-library/react';
 
 const invokeMock = vi.fn();
 
+// Readest's own share links, as when KLib Reader has a web version (KLIB_WEB_URL set).
+// klib/klib-share-links.test.ts covers KLib with no web version.
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_WEB_URL: 'https://web.readest.com',
+}));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@/services/environment', async (orig) => {
   const actual = await orig<typeof import('@/services/environment')>();

@@ -63,7 +63,7 @@ describe('BookOrbitClient', () => {
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(body['deviceId']).toBe('device-1');
     expect(body['deviceModel']).toBe('Readest Test');
-    expect(String(body['pluginVersion'])).toMatch(/^readest-/);
+    expect(String(body['pluginVersion'])).toMatch(/^klib-/);
     expect(String(body['pluginVersion']).length).toBeLessThanOrEqual(20);
     expect(String(body['deviceTime'])).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     expect(body['books']).toEqual(books);

@@ -125,28 +125,26 @@ describe('ankiHintOf', () => {
   });
 
   it('never takes the book line of a Readest note as the hint', () => {
-    expect(
-      ankiHintOf(['x', '<small>Dune — Frank Herbert</small>'], 'readest Dune'),
-    ).toBeUndefined();
-    expect(ankiHintOf(['x', 'a drug<br><small>Dune — Frank Herbert</small>'], 'readest')).toBe(
+    expect(ankiHintOf(['x', '<small>Dune — Frank Herbert</small>'], 'klib Dune')).toBeUndefined();
+    expect(ankiHintOf(['x', 'a drug<br><small>Dune — Frank Herbert</small>'], 'klib')).toBe(
       'a drug',
     );
   });
 
   it('never takes the dictionary entry of a file-exported Readest note as the hint', () => {
     const entry = '<hr><div style="text-align:start;font-size:0.85em"><p>spice n.</p></div>';
-    expect(ankiHintOf(['x', `<small>Dune</small>${entry}`], 'readest Dune')).toBeUndefined();
-    expect(ankiHintOf(['x', `a drug<br><small>Dune</small>${entry}`], 'readest')).toBe('a drug');
+    expect(ankiHintOf(['x', `<small>Dune</small>${entry}`], 'klib Dune')).toBeUndefined();
+    expect(ankiHintOf(['x', `a drug<br><small>Dune</small>${entry}`], 'klib')).toBe('a drug');
   });
 });
 
 describe('language tag', () => {
   it('round-trips', () => {
-    expect(ankiLangOf(`readest Dune ${ankiLangTag('fr')}`)).toBe('fr');
+    expect(ankiLangOf(`klib Dune ${ankiLangTag('fr')}`)).toBe('fr');
   });
 
   it('is undefined without one', () => {
-    expect(ankiLangOf('readest Dune')).toBeUndefined();
+    expect(ankiLangOf('klib Dune')).toBeUndefined();
   });
 });
 
@@ -192,7 +190,7 @@ describe('planAnkiImport', () => {
   });
 
   it('files a tagged note under its own language', () => {
-    const p = planAnkiImport([note(['pain'], false, 'readest readest::lang::fr')], {}, 'en');
+    const p = planAnkiImport([note(['pain'], false, 'klib klib::lang::fr')], {}, 'en');
     expect(p.ops[0]!.lang).toBe('fr');
   });
 
@@ -306,7 +304,7 @@ describe('ankiNotesToSend', () => {
       {
         deck: 'KLib Reader Vocabulary::English',
         fields: [card.front, card.back, 'spice', 'en_US', ''],
-        tags: [...card.tags, 'readest::lang::en', 'readest::learning'],
+        tags: [...card.tags, 'klib::lang::en', 'klib::learning'],
       },
     ]);
   });
@@ -376,9 +374,7 @@ describe('ankiNotesToSend', () => {
 
   it('does not skip the same word in another language', () => {
     const fr = entry('pain', { lang: 'fr' });
-    expect(ankiNotesToSend([fr], [{ fields: ['pain'], tags: 'readest::lang::en' }])).toHaveLength(
-      1,
-    );
+    expect(ankiNotesToSend([fr], [{ fields: ['pain'], tags: 'klib::lang::en' }])).toHaveLength(1);
   });
 
   it('never sends a deleted word', () => {
@@ -406,13 +402,13 @@ describe('dictionary entries on the card (#7728)', () => {
         id: 1,
         mid: 5,
         fields: ['<div>R&amp;D</div>', 'x', 'R&amp;D', 'en_US', ''],
-        tags: 'readest::lang::en',
+        tags: 'klib::lang::en',
       },
       { id: 2, mid: 5, fields: ['done', 'x', 'done', 'en_US', '<p>kept</p>'], tags: '' },
       // Another note type in the deck.
       { id: 3, mid: 9, fields: ['other', 'x', '', '', ''], tags: '' },
       // Read before this Sync added the fields.
-      { id: 4, mid: 5, fields: ['Haus', 'house'], tags: 'readest::lang::de' },
+      { id: 4, mid: 5, fields: ['Haus', 'house'], tags: 'klib::lang::de' },
     ];
     expect(ankiEntryGaps(notes, ankiLayouts(undefined, [], noteType), 'en')).toEqual([
       { id: 1, field: 4, word: 'R&D', lang: 'en' },
@@ -496,9 +492,9 @@ describe('card profiles (#7849)', () => {
         'Haus',
         'Das <b>Haus</b> ist alt.',
         'house',
-        '<a href="readest://book/b1?cfi=epubcfi(%2F6%2F4!%2F4%2F2)">Der Prozess</a>',
+        '<a href="klibreader://book/b1?cfi=epubcfi(%2F6%2F4!%2F4%2F2)">Der Prozess</a>',
       ],
-      tags: ['readest', 'Der_Prozess', 'readest::lang::de', 'readest::learning', 'from-readest'],
+      tags: ['klib', 'Der_Prozess', 'klib::lang::de', 'klib::learning', 'from-readest'],
     });
   });
 
@@ -537,7 +533,7 @@ describe('card profiles (#7849)', () => {
       {
         deck: 'Books',
         fields: [card.front, card.back, 'Haus', 'de_DE', ''],
-        tags: [...card.tags, 'readest::lang::de', 'readest::learning', 'novel'],
+        tags: [...card.tags, 'klib::lang::de', 'klib::learning', 'novel'],
       },
     ]);
   });
@@ -562,7 +558,7 @@ describe('card profiles (#7849)', () => {
 
   it("reads a profile note's word and hint from the fields its profile maps", () => {
     const layouts = ankiLayouts(profiles(), [MINING]);
-    const note = { id: 1, mid: 40, fields: ['Haus', 'Das Haus.', 'house', ''], tags: 'readest' };
+    const note = { id: 1, mid: 40, fields: ['Haus', 'Das Haus.', 'house', ''], tags: 'klib' };
     expect(ankiNoteView(note, layouts).fields).toEqual(['Haus', 'house']);
     // Other note types read as before: word first, hint second.
     const other = { id: 2, mid: 9, fields: ['spice', 'a drug'], tags: '' };
@@ -610,7 +606,7 @@ describe('card profiles (#7849)', () => {
     const own = [{ id: 1, mid: 9, fields: ['kettle'], tags: '' }];
     const other = [
       { id: 1, mid: 9, fields: ['kettle'], tags: '' },
-      { id: 2, mid: 40, fields: ['Haus', '', 'house', ''], tags: 'readest readest::lang::de' },
+      { id: 2, mid: 40, fields: ['Haus', '', 'house', ''], tags: 'klib klib::lang::de' },
       // The reader's own cards: they only keep Sync from adding the word again.
       { id: 3, mid: 40, fields: ['Baum', '', 'tree', ''], tags: 'mine' },
       { id: 4, mid: 77, fields: ['Kanji'], tags: '' },
@@ -628,7 +624,7 @@ describe('card profiles (#7849)', () => {
     const own = [
       // Another note type in Readest's decks: everything there is Readest's, as before.
       { id: 1, mid: 9, fields: ['kettle'], tags: '' },
-      { id: 2, mid: 40, fields: ['Haus', '', 'house', ''], tags: 'readest readest::lang::de' },
+      { id: 2, mid: 40, fields: ['Haus', '', 'house', ''], tags: 'klib klib::lang::de' },
       // A profile that sends to a deck under KLib Reader Vocabulary meets the reader's own cards.
       { id: 3, mid: 40, fields: ['Baum', '', 'tree', ''], tags: 'mine' },
     ];
@@ -642,8 +638,8 @@ describe('card profiles (#7849)', () => {
     settings.profiles[0]!.fields = { Expression: 'word', Notes: 'entry' };
     const layouts = ankiLayouts(settings, [MINING]);
     const notes = [
-      { id: 1, mid: 40, fields: ['Haus', '', '', ''], tags: 'readest readest::lang::de' },
-      { id: 2, mid: 40, fields: ['Baum', '', '', '<p>kept</p>'], tags: 'readest' },
+      { id: 1, mid: 40, fields: ['Haus', '', '', ''], tags: 'klib klib::lang::de' },
+      { id: 2, mid: 40, fields: ['Baum', '', '', '<p>kept</p>'], tags: 'klib' },
     ];
     expect(ankiEntryGaps(notes, layouts, 'en')).toEqual([
       { id: 1, field: 3, word: 'Haus', lang: 'de' },
@@ -671,7 +667,7 @@ describe('ankiNoteFills', () => {
   it("fills a note's Word and Language from its first field and language tag", () => {
     const front = '<div style="font-size:1.6em">R&amp;D</div><div>Our <b>R&amp;D</b> team.</div>';
     expect(
-      ankiNoteFills([{ id: 7, fields: [front, 'hint'], tags: 'readest readest::lang::en' }]),
+      ankiNoteFills([{ id: 7, fields: [front, 'hint'], tags: 'klib klib::lang::en' }]),
     ).toEqual([{ id: 7, word: 'R&amp;D', language: 'en_US' }]);
   });
 
@@ -701,32 +697,32 @@ describe('ankiTagUpdates', () => {
   it("tags a Learning word's note, keeping its other tags", () => {
     expect(
       ankiTagUpdates(
-        [row(1, 'spice', ' readest Dune ')],
+        [row(1, 'spice', ' klib Dune ')],
         words(entry('spice', { state: 'learning' })),
         'en',
       ),
-    ).toEqual([{ id: 1, tags: ['readest', 'Dune', 'readest::learning'] }]);
+    ).toEqual([{ id: 1, tags: ['klib', 'Dune', 'klib::learning'] }]);
   });
 
   it('replaces learning with mastered', () => {
     expect(
       ankiTagUpdates(
-        [row(1, 'spice', 'readest readest::learning')],
+        [row(1, 'spice', 'klib klib::learning')],
         words(entry('spice', { state: 'mastered' })),
         'en',
       ),
-    ).toEqual([{ id: 1, tags: ['readest', 'readest::mastered'] }]);
+    ).toEqual([{ id: 1, tags: ['klib', 'klib::mastered'] }]);
   });
 
   it("removes the mark from a Looked Up word's note", () => {
     expect(
-      ankiTagUpdates([row(1, 'spice', 'x readest::mastered')], words(entry('spice')), 'en'),
+      ankiTagUpdates([row(1, 'spice', 'x klib::mastered')], words(entry('spice')), 'en'),
     ).toEqual([{ id: 1, tags: ['x'] }]);
   });
 
   it('leaves a note alone when its mark already matches, in any case', () => {
     const spice = words(entry('spice', { state: 'learning' }));
-    expect(ankiTagUpdates([row(1, 'spice', 'Readest::Learning')], spice, 'en')).toEqual([]);
+    expect(ankiTagUpdates([row(1, 'spice', 'KLib::Learning')], spice, 'en')).toEqual([]);
     expect(ankiTagUpdates([row(2, 'sandworm', 'x')], words(entry('sandworm')), 'en')).toEqual([]);
   });
 
@@ -737,9 +733,9 @@ describe('ankiTagUpdates', () => {
 
   it('tags the note of a word saved with odd spacing', () => {
     const spaced = entry('ice\u00a0 cream', { state: 'mastered' });
-    expect(ankiTagUpdates([row(1, 'ice cream', 'readest::learning')], words(spaced), 'en')).toEqual(
-      [{ id: 1, tags: ['readest::mastered'] }],
-    );
+    expect(ankiTagUpdates([row(1, 'ice cream', 'klib::learning')], words(spaced), 'en')).toEqual([
+      { id: 1, tags: ['klib::mastered'] },
+    ]);
   });
 
   it('files a note by its language tag, else the given language', () => {
@@ -748,10 +744,10 @@ describe('ankiTagUpdates', () => {
       entry('brot', { lang: 'de', state: 'mastered' }),
     );
     expect(
-      ankiTagUpdates([row(1, 'pain', 'readest::lang::fr'), row(2, 'Brot', '')], list, 'de'),
+      ankiTagUpdates([row(1, 'pain', 'klib::lang::fr'), row(2, 'Brot', '')], list, 'de'),
     ).toEqual([
-      { id: 1, tags: ['readest::lang::fr', 'readest::learning'] },
-      { id: 2, tags: ['readest::mastered'] },
+      { id: 1, tags: ['klib::lang::fr', 'klib::learning'] },
+      { id: 2, tags: ['klib::mastered'] },
     ]);
   });
 });
@@ -762,8 +758,8 @@ describe('withNoteLangs', () => {
   const langOf = (n: { tags: string }) => ankiLangOf(n.tags);
 
   it("keeps a note's own language", () => {
-    expect(withNoteLangs([row('pain', 'x readest::lang::fr')], {}, 'en')[0]!.tags).toBe(
-      'x readest::lang::fr',
+    expect(withNoteLangs([row('pain', 'x klib::lang::fr')], {}, 'en')[0]!.tags).toBe(
+      'x klib::lang::fr',
     );
   });
 
@@ -798,8 +794,6 @@ describe('withNoteLangs', () => {
   });
 
   it('falls back to the given language', () => {
-    expect(withNoteLangs([row('pain', ' mine ')], {}, 'de')[0]!.tags).toBe(
-      'mine readest::lang::de',
-    );
+    expect(withNoteLangs([row('pain', ' mine ')], {}, 'de')[0]!.tags).toBe('mine klib::lang::de');
   });
 });

@@ -604,7 +604,8 @@ describe('a toolbar with more tools than fit', () => {
     const tools = [...container.querySelectorAll('.selection-buttons button')].map((button) =>
       button.getBoundingClientRect(),
     );
-    expect(rows).toBe(2);
+    // Two rows in Readest; KLib's extra tools make it three.
+    expect(rows).toBeGreaterThan(1);
     expect(tools).toHaveLength(allTools.length);
     for (const tool of tools) {
       expect(tool.left).toBeGreaterThanOrEqual(popup.left);

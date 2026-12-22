@@ -139,6 +139,7 @@ import { AboutWindow } from '@/components/AboutWindow';
 import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { QuotesDialog } from '@/components/klib/QuotesDialog';
+import { DuplicatesDialog } from '@/components/klib/DuplicatesDialog';
 import FolderManager, { type KLibPlace } from '@/components/klib/FolderManager';
 import { isKLibPathInside, klibBookForFile } from '@/services/klib/fileManager';
 import { ReadEraImportProgress, ReadEraImportSummaryDialog } from '@/components/klib/ReadEraImport';
@@ -2798,6 +2799,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         onOpenFile={klibOpenFile}
         onPickFolder={klibPickManagedFolder}
         onRemoveBooks={klibRemoveBooks}
+        prepareFolder={klibPrepareFolder}
+      />
+      <DuplicatesDialog
+        onRemoveBooks={klibRemoveBooks}
+        onUseFile={async (path) => {
+          await importBooks([{ path }], undefined, { klibUserFiles: true });
+        }}
         prepareFolder={klibPrepareFolder}
       />
       <KLibCopyPrompt onPickCopyFolder={pickKLibCopyFolder} />

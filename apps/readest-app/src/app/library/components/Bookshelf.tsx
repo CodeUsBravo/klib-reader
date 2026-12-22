@@ -1371,9 +1371,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           </button>
         </div>
       )}
-      {!visibleBooks.length ? (
+      {!visibleBooks.length || (klibAudioView && !groupId && !queryTerm && !sections.length) ? (
         <div className='flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto p-6'>
-          <LibraryEmptyState onImport={handleImportBooks} />
+          <LibraryEmptyState onImport={handleImportBooks} audiobooks={klibAudioView} />
         </div>
       ) : contentSearch?.query.trim() && appService ? (
         <LibrarySearchResults

@@ -89,7 +89,7 @@ export const createVaultNote = (book: VaultBook): string =>
     ...(book.progress !== null ? [`progress: ${book.progress}`] : []),
     `klib_book_id: ${book.hash}`,
     'tags:',
-    '  - readest',
+    '  - klib',
     '---',
     '',
     HIGHLIGHTS_HEADING,

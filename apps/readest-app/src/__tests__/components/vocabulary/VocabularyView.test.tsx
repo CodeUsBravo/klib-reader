@@ -1,5 +1,11 @@
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import VocabularyView from '@/components/vocabulary/VocabularyView';
@@ -371,7 +377,7 @@ describe('VocabularyView', () => {
       'false',
     );
     const [filename, content] = saveFile.mock.calls[0] as unknown as [string, string];
-    expect(filename).toBe('readest-vocabulary.csv');
+    expect(filename).toBe('klib-vocabulary.csv');
     expect(content).toContain('ball');
     expect(content).not.toContain('sandworm');
   });
@@ -409,16 +415,14 @@ describe('VocabularyView Anki link', () => {
     ];
     expect(notes.map((n) => n.deck)).toEqual(['KLib Reader Vocabulary::English']);
     expect(notes.map((n) => n.fields[0].match(/>(\w+)</)?.[1])).toEqual(['spice']);
-    expect(notes[0]!.tags).toEqual(
-      expect.arrayContaining(['readest::lang::en', 'readest::learning']),
-    );
+    expect(notes[0]!.tags).toEqual(expect.arrayContaining(['klib::lang::en', 'klib::learning']));
   });
 
   it('asks before giving an old note type its audio, then fills the notes Sync added', async () => {
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
     anki.ankiNoteType.mockResolvedValue({ outdated: true, id: 5, fields: ['Front', 'Back'] });
     anki.ankiReadDeck.mockResolvedValue({
-      notes: [{ id: 1, fields: ['<div>spice</div>', 'a drug'], tags: 'readest readest::lang::en' }],
+      notes: [{ id: 1, fields: ['<div>spice</div>', 'a drug'], tags: 'klib klib::lang::en' }],
       cards: [],
     });
     renderWithMenu();
@@ -446,7 +450,7 @@ describe('VocabularyView Anki link', () => {
     const prompt = await screen.findByRole('region', { name: 'Add Audio to Anki Cards' });
     // While the prompt was open, AnkiWeb brought in spice's note from another device.
     anki.ankiReadDeck.mockResolvedValue({
-      notes: [{ id: 9, fields: ['<div>spice</div>', 'a drug'], tags: 'readest readest::lang::en' }],
+      notes: [{ id: 9, fields: ['<div>spice</div>', 'a drug'], tags: 'klib klib::lang::en' }],
       cards: [],
     });
     fireEvent.click(within(prompt).getByRole('button', { name: 'Add Audio' }));
@@ -519,7 +523,7 @@ describe('VocabularyView Anki link', () => {
       id,
       mid: 5,
       fields: [`<div>${word}</div>`, 'hint', word, 'en_US', entry],
-      tags: 'readest readest::lang::en',
+      tags: 'klib klib::lang::en',
     });
 
     beforeEach(() => {
@@ -738,7 +742,7 @@ describe('VocabularyView Anki link', () => {
       fireEvent.click(await syncButton());
       await waitFor(() => expect(anki.ankiUpdateTags).toHaveBeenCalled());
       expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-        { id: 1, tags: ['readest', 'readest::lang::en', 'readest::mastered'] },
+        { id: 1, tags: ['klib', 'klib::lang::en', 'klib::mastered'] },
       ]);
     });
 
@@ -908,7 +912,7 @@ describe('VocabularyView Anki link', () => {
                   id: 2,
                   mid: 40,
                   fields: ['Baum', 'Der Baum.', 'tree'],
-                  tags: 'readest readest::lang::de readest::learning',
+                  tags: 'klib klib::lang::de klib::learning',
                 },
                 // The reader's own cards: they only keep Katze from being added again.
                 { id: 3, mid: 40, fields: ['Katze', 'Die Katze.', 'cat'], tags: 'mine' },
@@ -930,14 +934,14 @@ describe('VocabularyView Anki link', () => {
           deck: 'German::Reading',
           modelId: 40,
           fields: ['Haus', 'The <b>haus</b> was here.', 'house'],
-          tags: ['readest', 'Dune', 'readest::lang::de', 'readest::learning', 'mined'],
+          tags: ['klib', 'Dune', 'klib::lang::de', 'klib::learning', 'mined'],
         },
       ]);
       const { entries } = useVocabularyStore.getState();
       expect(entries['de:baum']).toMatchObject({ state: 'mastered', hint: 'tree' });
       expect(entries['de:hund']).toBeUndefined();
       expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-        { id: 2, tags: ['readest', 'readest::lang::de', 'readest::mastered'] },
+        { id: 2, tags: ['klib', 'klib::lang::de', 'klib::mastered'] },
       ]);
     });
 
@@ -1233,7 +1237,7 @@ describe('VocabularyView Anki link', () => {
     await waitFor(() => expect(anki.ankiReadDeck).toHaveBeenCalledTimes(1));
     anki.ankiReadDeck.mockResolvedValue({
       notes: [
-        { id: 1, fields: ['spice'], tags: ' readest readest::lang::en readest::learning ' },
+        { id: 1, fields: ['spice'], tags: ' klib klib::lang::en klib::learning ' },
         { id: 2, fields: ['kettle', 'a pot'], tags: '' },
       ],
       cards: [{ noteId: 1, cardType: 2, interval: 30 }],
@@ -1244,8 +1248,8 @@ describe('VocabularyView Anki link', () => {
     expect(entries['en:spice']?.state).toBe('mastered');
     expect(entries['en:kettle']).toMatchObject({ state: 'learning', hint: 'a pot' });
     expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-      { id: 1, tags: ['readest', 'readest::lang::en', 'readest::mastered'] },
-      { id: 2, tags: ['readest::lang::en', 'readest::learning'] },
+      { id: 1, tags: ['klib', 'klib::lang::en', 'klib::mastered'] },
+      { id: 2, tags: ['klib::lang::en', 'klib::learning'] },
     ]);
     expect(anki.ankiAddNotes).not.toHaveBeenCalled();
     await waitFor(() =>
@@ -1257,7 +1261,7 @@ describe('VocabularyView Anki link', () => {
   });
 
   it('keeps a word lowered after a mature card raised it, until the card matures again', async () => {
-    const spice = { id: 1, fields: ['spice'], tags: 'readest::lang::en readest::learning' };
+    const spice = { id: 1, fields: ['spice'], tags: 'klib::lang::en klib::learning' };
     const mature = { notes: [spice], cards: [{ noteId: 1, cardType: 2, interval: 30 }] };
     const state = () => useVocabularyStore.getState().entries['en:spice']?.state;
     anki.ankiReadDeck.mockResolvedValue(mature);
@@ -1282,12 +1286,12 @@ describe('VocabularyView Anki link', () => {
     await syncOnce();
     expect(state()).toBe('mastered');
     expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-      { id: 1, tags: ['readest::lang::en', 'readest::mastered'] },
+      { id: 1, tags: ['klib::lang::en', 'klib::mastered'] },
     ]);
   });
 
   it('remembers applied maturity only when it could read the cards', async () => {
-    const spice = { id: 1, fields: ['spice'], tags: 'readest::lang::en readest::learning' };
+    const spice = { id: 1, fields: ['spice'], tags: 'klib::lang::en klib::learning' };
     anki.ankiReadDeck.mockResolvedValue({
       notes: [spice],
       cards: [{ noteId: 1, cardType: 2, interval: 30 }],
@@ -1315,7 +1319,7 @@ describe('VocabularyView Anki link', () => {
   it('reads back a word saved with odd spacing without adding it again', async () => {
     seed([entry('ice\u00a0cream', { state: 'learning' })]);
     anki.ankiReadDeck.mockResolvedValue({
-      notes: [{ id: 1, fields: ['ice cream'], tags: 'readest::lang::en readest::learning' }],
+      notes: [{ id: 1, fields: ['ice cream'], tags: 'klib::lang::en klib::learning' }],
       cards: [{ noteId: 1, cardType: 2, interval: 30 }],
     });
     renderWithMenu();
@@ -1326,7 +1330,7 @@ describe('VocabularyView Anki link', () => {
     expect(entries['en:ice\u00a0cream']?.state).toBe('mastered');
     expect(anki.ankiAddNotes).not.toHaveBeenCalled();
     expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-      { id: 1, tags: ['readest::lang::en', 'readest::mastered'] },
+      { id: 1, tags: ['klib::lang::en', 'klib::mastered'] },
     ]);
   });
 
@@ -1347,14 +1351,14 @@ describe('VocabularyView Anki link', () => {
     expect(entries['fr:pain']?.hint).toBe('bread');
     expect(anki.ankiAddNotes).not.toHaveBeenCalled();
     expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-      { id: 1, tags: ['readest::lang::fr', 'readest::learning'] },
+      { id: 1, tags: ['klib::lang::fr', 'klib::learning'] },
     ]);
   });
 
   it('says when Anki is in sync', async () => {
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
     anki.ankiReadDeck.mockResolvedValue({
-      notes: [{ id: 1, fields: ['spice'], tags: 'readest::lang::en readest::learning' }],
+      notes: [{ id: 1, fields: ['spice'], tags: 'klib::lang::en klib::learning' }],
       cards: [],
     });
     renderWithMenu();
@@ -1370,14 +1374,14 @@ describe('VocabularyView Anki link', () => {
     // Marked Mastered in Readest since the last Sync; only the tag moves.
     seed([entry('spice', { state: 'mastered' })]);
     anki.ankiReadDeck.mockResolvedValue({
-      notes: [{ id: 1, fields: ['spice'], tags: 'readest::lang::en readest::learning' }],
+      notes: [{ id: 1, fields: ['spice'], tags: 'klib::lang::en klib::learning' }],
       cards: [],
     });
     renderWithMenu();
     fireEvent.click(await syncButton());
     await waitFor(() => expect(dispatch).toHaveBeenCalledWith(...toastOf('In sync with Anki')));
     expect(anki.ankiUpdateTags).toHaveBeenCalledWith([
-      { id: 1, tags: ['readest::lang::en', 'readest::mastered'] },
+      { id: 1, tags: ['klib::lang::en', 'klib::mastered'] },
     ]);
     dispatch.mockRestore();
   });
@@ -1400,7 +1404,7 @@ describe('VocabularyView Anki link', () => {
   it('pulls on open without asking or writing', async () => {
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
     anki.ankiReadDeck.mockResolvedValue({
-      notes: [{ id: 1, fields: ['spice'], tags: 'readest::lang::en' }],
+      notes: [{ id: 1, fields: ['spice'], tags: 'klib::lang::en' }],
       cards: [{ noteId: 1, cardType: 2, interval: 30 }],
     });
     renderWithMenu();
@@ -1558,7 +1562,7 @@ describe('VocabularyView Anki link', () => {
     expect(screen.getByRole('menuitem', { name: /Import Anki Deck/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('menuitem', { name: /Export to Anki/ }));
     await waitFor(() => expect(saveFile).toHaveBeenCalled());
-    expect((saveFile.mock.calls[0] as unknown as [string])[0]).toBe('readest-vocabulary-anki.txt');
+    expect((saveFile.mock.calls[0] as unknown as [string])[0]).toBe('klib-vocabulary-anki.txt');
   });
 
   it('gates the Anki file export behind premium', () => {

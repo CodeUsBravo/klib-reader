@@ -27,12 +27,17 @@ export const ANKI_DECK = 'KLib Reader Vocabulary';
 export const ANKI_NOTE_TYPE = 'KLib Reader Vocabulary';
 
 const LANG_TAG_PREFIX = 'klib::lang::';
+// Notes Readest made carry readest:: tags; they are read too, and Sync swaps
+// their mark tag for KLib's.
+const LANG_TAG_PREFIXES = [LANG_TAG_PREFIX, 'readest::lang::'];
 // The mark tag Sync keeps on each note in step with the word (none for Looked Up).
 const MARK_TAGS: Partial<Record<VocabularyState, string>> = {
   learning: 'klib::learning',
   mastered: 'klib::mastered',
 };
-const isMarkTag = (tag: string) => Object.values(MARK_TAGS).includes(tag.toLowerCase());
+const LEGACY_MARK_TAGS = ['readest::learning', 'readest::mastered'];
+const isMarkTag = (tag: string) =>
+  [...Object.values(MARK_TAGS), ...LEGACY_MARK_TAGS].includes(tag.toLowerCase());
 
 // Older Anki editors start each new line with an opening <div>, newer ones close it.
 const BREAKS = /<br\s*\/?>|<\/?(?:div|p|li|h[1-6]|tr)\b[^>]*>/gi;
@@ -110,10 +115,13 @@ export const ankiHintOf = (fields: string[], tags = ''): string | undefined => {
 export const ankiLangTag = (lang: string): string => `${LANG_TAG_PREFIX}${lang}`;
 
 export const ankiLangOf = (tags: string): string | undefined => {
-  const tag = tags
-    .split(/\s+/)
-    .find((t) => t.toLowerCase().startsWith(LANG_TAG_PREFIX) && t.length > LANG_TAG_PREFIX.length);
-  return tag?.slice(LANG_TAG_PREFIX.length);
+  for (const t of tags.split(/\s+/)) {
+    const prefix = LANG_TAG_PREFIXES.find(
+      (p) => t.toLowerCase().startsWith(p) && t.length > p.length,
+    );
+    if (prefix) return t.slice(prefix.length);
+  }
+  return undefined;
 };
 
 /** A note read from an Anki deck; `mature` when any of its cards is. */

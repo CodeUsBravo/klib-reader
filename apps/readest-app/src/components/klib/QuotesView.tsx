@@ -263,7 +263,7 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
             />
           </>
         ) : (
-          <span>
+          <span className={shown.length ? undefined : 'invisible'}>
             {shown.length === 1
               ? _('From 1 book')
               : _('From {{count}} books', { count: shown.length })}

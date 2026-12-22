@@ -130,11 +130,14 @@ describe('library context menu on Linux desktop (issue #5360)', () => {
       'Group Books',
       'Mark as Finished',
       'Mark as On hold',
+      // KLib Reader: ReadEra-style reading lists; no Share Book (it needs
+      // Readest's account server).
+      'Add to To read',
+      'Add to Favorites',
       'Show Book Details',
       'Reveal in Folder',
       'Search on Goodreads',
       'Upload Book',
-      'Share Book',
       'Delete',
     ];
     const menuItems = await screen.findAllByRole('menuitem');
