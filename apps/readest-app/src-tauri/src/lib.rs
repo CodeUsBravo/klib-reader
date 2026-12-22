@@ -1047,7 +1047,7 @@ pub fn run() {
             let win_builder = win_builder
                 .decorations(true)
                 .title_bar_style(TitleBarStyle::Overlay)
-                .title("Readest");
+                .title("KLib Reader");
 
             #[cfg(all(not(target_os = "macos"), desktop))]
             let win_builder = {
@@ -1055,7 +1055,7 @@ pub fn run() {
                     .decorations(false)
                     .visible(false)
                     .shadow(undecorated_shadow_is_symmetric())
-                    .title("Readest");
+                    .title("KLib Reader");
 
                 #[cfg(target_os = "windows")]
                 {
