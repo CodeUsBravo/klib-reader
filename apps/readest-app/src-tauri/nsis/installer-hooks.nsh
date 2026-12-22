@@ -1,11 +1,13 @@
-; Readest NSIS Installer Hooks
+; KLib Reader NSIS Installer Hooks (based on Readest's)
 ; Registers/unregisters the thumbnail and preview handler DLL for Windows Explorer,
-; and Readest under Open with for common formats
+; and KLib Reader under Open with for common formats. KLib uses its own CLSID,
+; ProgIDs (KLibReader.<ext>) and settings key, so it never takes over or removes
+; the handlers of a Readest installed on the same PC.
 
 !include "LogicLib.nsh"
 
-; CLSID for Readest Thumbnail Provider
-!define CLSID_READEST_THUMBNAIL "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+; CLSID for the KLib Reader Thumbnail Provider
+!define CLSID_READEST_THUMBNAIL "{47A657C0-5D1E-4909-8DC9-28FC2F954CB5}"
 
 ; IThumbnailProvider Shell Extension Handler GUID
 !define SHELL_THUMBNAIL_HANDLER "{e357fccd-a995-4576-b01f-234630154e96}"
@@ -55,7 +57,7 @@
     !insertmacro REMOVE_THUMBNAIL SHCTX "${EXT}"
     !insertmacro REMOVE_THUMBNAIL HKCU "${EXT}"
     Push $0
-    ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
+    ReadRegDWORD $0 HKCU "Software\KLib Reader" "ExplorerThumbnails"
     ${If} $0 == 1
         ReadRegStr $0 HKCR "${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
         ${If} $0 == ""
@@ -74,7 +76,7 @@
     !insertmacro UNREGISTER_SHELLEX "${EXT}" "${SHELL_PREVIEW_HANDLER}"
 !macroend
 
-; .txt, .md, .pdf and .cbz usually belong to other apps, so Readest is only
+; .txt, .md, .pdf and .cbz usually belong to other apps, so KLib Reader is only
 ; offered under Open with. tauri.windows.conf.json leaves them out of Tauri's
 ; file associations, which replace the extension's class (that renamed
 ; Explorer's New > Text Document, #8294). Earlier versions did replace it and
@@ -107,15 +109,15 @@
         ${EndIf}
     ${EndIf}
     Pop $0
-    WriteRegStr SHCTX "Software\Classes\Readest.${EXT}" "" "${DESCRIPTION}"
-    WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
-    WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
-    WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}" ""
+    WriteRegStr SHCTX "Software\Classes\KLibReader.${EXT}" "" "${DESCRIPTION}"
+    WriteRegStr SHCTX "Software\Classes\KLibReader.${EXT}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+    WriteRegStr SHCTX "Software\Classes\KLibReader.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+    WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "KLibReader.${EXT}" ""
 !macroend
 
 !macro UNREGISTER_OPEN_WITH EXT CLASS
-    DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}"
-    DeleteRegKey SHCTX "Software\Classes\Readest.${EXT}"
+    DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "KLibReader.${EXT}"
+    DeleteRegKey SHCTX "Software\Classes\KLibReader.${EXT}"
     Push $0
     ReadRegStr $0 SHCTX "Software\Classes\${CLASS}\shell\open\command" ""
     ${If} $0 == '$INSTDIR\${MAINBINARYNAME}.exe "%1"'
@@ -125,17 +127,80 @@
 !macroend
 
 ;------------------------------------------------------------------------------
+; KLib's first Windows build (0.12.26-1) still used Readest's thumbnail CLSID,
+; its "Readest.<ext>" Open with classes, readest.exe and readest_thumbnail.dll.
+; Remove what that build registered, but only where it points into this
+; install folder, so a Readest installed on the same PC keeps its own entries.
+;------------------------------------------------------------------------------
+!define OLD_KLIB_CLSID "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+
+!macro REMOVE_OLD_KLIB_SLOT EXT HANDLER
+    Push $0
+    ReadRegStr $0 HKCR "${EXT}\ShellEx\${HANDLER}" ""
+    ${If} $0 == "${OLD_KLIB_CLSID}"
+        DeleteRegValue HKCR "${EXT}\ShellEx\${HANDLER}" ""
+    ${EndIf}
+    ReadRegStr $0 HKCU "Software\Classes\${EXT}\ShellEx\${HANDLER}" ""
+    ${If} $0 == "${OLD_KLIB_CLSID}"
+        DeleteRegValue HKCU "Software\Classes\${EXT}\ShellEx\${HANDLER}" ""
+    ${EndIf}
+    Pop $0
+!macroend
+
+!macro REMOVE_OLD_KLIB_EXT EXT
+    !insertmacro REMOVE_OLD_KLIB_SLOT "${EXT}" "${SHELL_THUMBNAIL_HANDLER}"
+    !insertmacro REMOVE_OLD_KLIB_SLOT "${EXT}" "${SHELL_PREVIEW_HANDLER}"
+!macroend
+
+!macro REMOVE_OLD_KLIB_OPEN_WITH EXT
+    Push $0
+    ReadRegStr $0 SHCTX "Software\Classes\Readest.${EXT}\shell\open\command" ""
+    ${If} $0 == '"$INSTDIR\readest.exe" "%1"'
+        DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}"
+        DeleteRegKey SHCTX "Software\Classes\Readest.${EXT}"
+    ${EndIf}
+    Pop $0
+!macroend
+
+!macro REMOVE_OLD_KLIB_REGISTRATION
+    Push $0
+    ReadRegStr $0 HKCR "CLSID\${OLD_KLIB_CLSID}\InprocServer32" ""
+    ${If} $0 == "$INSTDIR\readest_thumbnail.dll"
+        DetailPrint "Removing the first KLib Reader build's Explorer registration..."
+        !insertmacro REMOVE_OLD_KLIB_EXT ".epub"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".mobi"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".azw"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".azw3"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".kf8"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".fb2"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".cbz"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".cbr"
+        !insertmacro REMOVE_OLD_KLIB_EXT ".pdf"
+        DeleteRegKey HKCR "CLSID\${OLD_KLIB_CLSID}"
+        DeleteRegValue SHCTX "${PREVIEW_HANDLERS_KEY}" "${OLD_KLIB_CLSID}"
+    ${EndIf}
+    Pop $0
+    Delete /REBOOTOK "$INSTDIR\readest_thumbnail.dll"
+    !insertmacro REMOVE_OLD_KLIB_OPEN_WITH "txt"
+    !insertmacro REMOVE_OLD_KLIB_OPEN_WITH "md"
+    !insertmacro REMOVE_OLD_KLIB_OPEN_WITH "pdf"
+    !insertmacro REMOVE_OLD_KLIB_OPEN_WITH "cbz"
+!macroend
+
+;------------------------------------------------------------------------------
 ; NSIS_HOOK_POSTINSTALL - Called after files are installed
 ;------------------------------------------------------------------------------
 !macro NSIS_HOOK_POSTINSTALL
-    DetailPrint "Registering Readest Thumbnail Provider..."
+    !insertmacro REMOVE_OLD_KLIB_REGISTRATION
+
+    DetailPrint "Registering the KLib Reader thumbnail provider..."
 
     ; Always do manual registration for reliability
     ; regsvr32 may fail silently if DLL can't find dependencies
 
     ; Register CLSID with full DLL path
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "" "Readest Thumbnail Provider"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "" "$INSTDIR\readest_thumbnail.dll"
+    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "" "KLib Reader Thumbnail Provider"
+    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "" "$INSTDIR\klib_thumbnail.dll"
     WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}\InprocServer32" "ThreadingModel" "Apartment"
 
     ; CRITICAL: Disable process isolation - required because we use IInitializeWithItem, not IInitializeWithStream
@@ -144,8 +209,8 @@
 
     ; The same class is the preview handler, hosted by prevhost.exe
     WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "AppID" "${APPID_PREVHOST}"
-    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "Readest Preview Handler"
-    WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "Readest Preview Handler"
+    WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "KLib Reader Preview Handler"
+    WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "KLib Reader Preview Handler"
 
     ; Register the handlers directly on each extension (this is what Windows Shell uses)
     !insertmacro REGISTER_EXT ".epub"
@@ -173,7 +238,7 @@
 ; NSIS_HOOK_PREUNINSTALL - Called before files are removed
 ;------------------------------------------------------------------------------
 !macro NSIS_HOOK_PREUNINSTALL
-    DetailPrint "Unregistering Readest Thumbnail Provider..."
+    DetailPrint "Unregistering the KLib Reader thumbnail provider..."
 
     ; Remove CLSID
     DeleteRegKey HKCR "CLSID\${CLSID_READEST_THUMBNAIL}"
@@ -196,7 +261,7 @@
     !insertmacro UNREGISTER_OPEN_WITH "cbz" "CBZ Archive"
 
     ; Delete the DLL file
-    Delete "$INSTDIR\readest_thumbnail.dll"
+    Delete "$INSTDIR\klib_thumbnail.dll"
 
     ; Refresh shell
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

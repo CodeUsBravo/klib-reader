@@ -4,11 +4,11 @@
 ; hooks. The result goes to file-associations-test.log.
 Unicode true
 Target x86-unicode
-Name "Readest file association tests"
+Name "KLib Reader file association tests"
 OutFile "file-associations-test.exe"
 RequestExecutionLevel admin
 SilentInstall silent
-!define MAINBINARYNAME "readest"
+!define MAINBINARYNAME "klib-reader"
 !include "..\installer-hooks.nsh"
 
 !macro FAIL MESSAGE
@@ -50,8 +50,8 @@ SilentInstall silent
 !macroend
 
 !macro CHECK_OPEN_WITH ROOT EXT
-    !insertmacro ASSERT_EXISTS ${ROOT} "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}" ".${EXT}: Readest offered under Open with"
-    !insertmacro ASSERT_VALUE ${ROOT} "Software\Classes\Readest.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"' ".${EXT}: Readest class opens the file"
+    !insertmacro ASSERT_EXISTS ${ROOT} "Software\Classes\.${EXT}\OpenWithProgids" "KLibReader.${EXT}" ".${EXT}: KLib Reader offered under Open with"
+    !insertmacro ASSERT_VALUE ${ROOT} "Software\Classes\KLibReader.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"' ".${EXT}: KLib Reader class opens the file"
 !macroend
 
 Section
@@ -115,9 +115,9 @@ Section
     ; Uninstall removes only Readest's entries, the old classes included.
     WriteRegStr HKLM "Software\Classes\.txt\OpenWithProgids" "Other.txt" ""
     !insertmacro NSIS_HOOK_PREUNINSTALL
-    !insertmacro ASSERT_MISSING HKLM "Software\Classes\.txt\OpenWithProgids" "Readest.txt" ".txt: Open with entry removed"
-    !insertmacro ASSERT_MISSING HKLM "Software\Classes\Readest.txt\shell\open\command" "" "Readest.txt class removed"
-    !insertmacro ASSERT_MISSING HKLM "Software\Classes\Readest.cbz\shell\open\command" "" "Readest.cbz class removed"
+    !insertmacro ASSERT_MISSING HKLM "Software\Classes\.txt\OpenWithProgids" "KLibReader.txt" ".txt: Open with entry removed"
+    !insertmacro ASSERT_MISSING HKLM "Software\Classes\KLibReader.txt\shell\open\command" "" "KLibReader.txt class removed"
+    !insertmacro ASSERT_MISSING HKLM "Software\Classes\KLibReader.cbz\shell\open\command" "" "KLibReader.cbz class removed"
     !insertmacro ASSERT_EXISTS HKLM "Software\Classes\.txt\OpenWithProgids" "Other.txt" ".txt: other Open with entries kept"
     !insertmacro ASSERT_EXISTS HKLM "Software\Classes\.pdf\OpenWithProgids" "MSEdgePDF" ".pdf: other Open with entries kept on uninstall"
     !insertmacro ASSERT_VALUE HKLM "Software\Classes\.txt" "" "txtfile" ".txt: default kept on uninstall"
@@ -138,7 +138,7 @@ Section
     !insertmacro ASSERT_VALUE HKCR ".txt" "" "txtfile" ".txt: machine default shows through"
     !insertmacro CHECK_OPEN_WITH HKCU "txt"
     !insertmacro NSIS_HOOK_PREUNINSTALL
-    !insertmacro ASSERT_MISSING HKCU "Software\Classes\.txt\OpenWithProgids" "Readest.txt" ".txt: per-user Open with entry removed"
+    !insertmacro ASSERT_MISSING HKCU "Software\Classes\.txt\OpenWithProgids" "KLibReader.txt" ".txt: per-user Open with entry removed"
     !insertmacro ASSERT_MISSING HKCU "Software\Classes\Text File\shell\open\command" "" "per-user legacy Text File class removed"
     FileWrite $8 "PASS: per-user install and uninstall$\r$\n"
     FileClose $8
