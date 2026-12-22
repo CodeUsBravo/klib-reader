@@ -75,12 +75,11 @@ export const isKLibPathInside = (path: string, folder: string): boolean => {
 };
 
 /** Folders first, then files, each in natural order ("2" before "10"). */
-export const sortKLibEntries = (entries: KLibFsEntry[]): KLibFsEntry[] =>
-  [...entries].sort(
-    (a, b) =>
-      Number(b.isDir) - Number(a.isDir) ||
-      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
-  );
+export const sortKLibEntries = (entries: KLibFsEntry[]): KLibFsEntry[] => {
+  // One collator for the sort: localeCompare with options makes one per comparison.
+  const { compare } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  return [...entries].sort((a, b) => Number(b.isDir) - Number(a.isDir) || compare(a.name, b.name));
+};
 
 /** What the manager shows of a folder: its folders and readable files, no hidden ones. */
 export const visibleKLibEntries = (entries: KLibFsEntry[]): KLibFsEntry[] =>
@@ -262,6 +261,13 @@ export const klibBookForFile = (library: Book[], file: string): Book | undefined
     (book) => !book.deletedAt && klibBookPaths(book).some((p) => normalize(p) === target),
   );
 };
+
+/** Every file the library reads, to look up a whole folder's files with `isKLibFileIn`. */
+export const klibLibraryFiles = (library: Book[]): Set<string> =>
+  new Set(library.flatMap((book) => (book.deletedAt ? [] : klibBookPaths(book).map(normalize))));
+
+export const isKLibFileIn = (files: Set<string>, file: string): boolean =>
+  files.has(normalize(file));
 
 const remap = (path: string, from: string, to: string): string => {
   if (!isKLibPathInside(path, from)) return path;

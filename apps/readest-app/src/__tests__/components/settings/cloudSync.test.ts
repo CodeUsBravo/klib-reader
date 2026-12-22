@@ -1,5 +1,11 @@
 // @vitest-environment node
 import { describe, expect, test, vi, beforeEach } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 
 vi.mock('@/utils/settingsSync', () => ({
   broadcastGlobalSettings: vi.fn(),

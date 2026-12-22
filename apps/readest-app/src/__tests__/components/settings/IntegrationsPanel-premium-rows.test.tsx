@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 
 /**
  * #7755: opening a Premium cloud-sync row while signed out went to /user,
@@ -43,7 +49,13 @@ import IntegrationsPanel from '@/components/settings/IntegrationsPanel';
 
 const premiumRows = ['Google Drive', 'WebDAV', 'S3 Storage', 'OneDrive', 'iCloud'];
 
+// KLib Reader shows OneDrive only once it has a Microsoft app of its own.
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_MICROSOFT_CLIENT_ID', 'test-microsoft-id');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   cleanup();
   push.mockClear();
   auth.user = null;

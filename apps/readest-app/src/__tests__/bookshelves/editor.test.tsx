@@ -821,7 +821,8 @@ describe('bookshelf editor', () => {
       finishFirst();
     });
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect(save.mock.calls[1]![2][0]).toMatchObject({ hideCovers: true, layout: 'grid' });
+    // KLib Reader's library opens as a list (design A), so shelves start as lists.
+    expect(save.mock.calls[1]![2][0]).toMatchObject({ hideCovers: true, layout: 'list' });
     expect(screen.getByRole('dialog', { name: 'Manage Bookshelves' })).toBeTruthy();
     await act(async () => {
       finishSecond();
@@ -1094,7 +1095,8 @@ describe('bookshelf editor', () => {
     });
     expect(save).toHaveBeenCalledTimes(2);
     expect(save.mock.calls[1]![1]).toEqual(save.mock.calls[0]![2]);
-    expect(save.mock.calls[1]![2][0]).toMatchObject({ hideCovers: true, layout: 'grid' });
+    // KLib Reader's library opens as a list (design A), so shelves start as lists.
+    expect(save.mock.calls[1]![2][0]).toMatchObject({ hideCovers: true, layout: 'list' });
     expect(screen.getByRole('status', { name: 'Bookshelf status' }).textContent).toBe('Saved');
     await waitFor(
       () => expect(screen.getByRole('status', { name: 'Bookshelf status' }).textContent).toBe(''),

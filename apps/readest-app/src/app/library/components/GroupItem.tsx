@@ -10,6 +10,12 @@ import BookCover from '@/components/BookCover';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getDirFromUILanguage } from '@/utils/rtl';
 
+/** A list row mounts its covers in steps of this many, one step past the view. */
+const COVER_STEP = 8;
+
+/** The width `count` covers take in a list row: `h-28` tall, 28:41, `gap-2` apart. */
+const coversWidth = (count: number) => `calc(${count} * (7rem * 28 / 41 + 0.5rem) - 0.5rem)`;
+
 interface GroupItemProps {
   mode: LibraryViewModeType;
   group: BooksGroup;
@@ -41,16 +47,26 @@ const GroupItem: React.FC<GroupItemProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
+  // KLib opens as a list grouped by folder, so one row can stand for thousands
+  // of books. Only the covers near the view are mounted; spacers hold the rest.
+  const [coverRange, setCoverRange] = useState<[number, number]>([0, 2 * COVER_STEP]);
 
   const checkScrollArrows = () => {
     if (mode === 'list' && scrollContainerRef.current) {
       const container = scrollContainerRef.current;
       const hasOverflow = container.scrollWidth > container.clientWidth;
+      // scrollLeft is 0 at the start in both directions and goes negative
+      // toward the end in RTL, so compare its magnitude.
+      const offset = Math.abs(container.scrollLeft);
+
+      const stepWidth = (container.scrollWidth / group.books.length) * COVER_STEP;
+      if (stepWidth > 0) {
+        const start = Math.max(0, Math.floor(offset / stepWidth) - 1) * COVER_STEP;
+        const end = (Math.ceil((offset + container.clientWidth) / stepWidth) + 1) * COVER_STEP;
+        setCoverRange((range) => (range[0] === start && range[1] === end ? range : [start, end]));
+      }
 
       if (hasOverflow) {
-        // scrollLeft is 0 at the start in both directions and goes negative
-        // toward the end in RTL, so compare its magnitude.
-        const offset = Math.abs(container.scrollLeft);
         const isAtStart = offset <= 5;
         const isAtEnd = offset >= container.scrollWidth - container.clientWidth - 5;
         setShowLeftArrow(!isAtStart);
@@ -80,6 +96,19 @@ const GroupItem: React.FC<GroupItemProps> = ({
   const handleScroll = () => {
     checkScrollArrows();
   };
+
+  const handleScrollRef = useRef(handleScroll);
+  handleScrollRef.current = handleScroll;
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (mode !== 'list' || !container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => handleScrollRef.current());
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [mode]);
+
+  const [firstCover, lastCover] = mode === 'list' ? coverRange : [0, 4];
+  const coversAfter = mode === 'list' ? group.books.length - lastCover : 0;
 
   // direction: -1 toward the start of the row, 1 toward the end. The browser
   // clamps scrollBy to the row, and RTL rows grow toward negative scrollLeft.
@@ -146,7 +175,10 @@ const GroupItem: React.FC<GroupItemProps> = ({
             }
             onScroll={mode === 'list' ? handleScroll : undefined}
           >
-            {group.books.slice(0, mode === 'grid' ? 4 : undefined).map((book) => (
+            {firstCover > 0 && (
+              <div className='shrink-0' style={{ width: coversWidth(firstCover) }} />
+            )}
+            {group.books.slice(firstCover, lastCover).map((book) => (
               <div
                 key={book.hash}
                 className={clsx(
@@ -164,6 +196,9 @@ const GroupItem: React.FC<GroupItemProps> = ({
                 />
               </div>
             ))}
+            {coversAfter > 0 && (
+              <div className='shrink-0' style={{ width: coversWidth(coversAfter) }} />
+            )}
           </div>
           {mode === 'list' && showLeftArrow && (
             <div className='absolute start-[-0.5px] top-0 h-full w-12'>

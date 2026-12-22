@@ -130,9 +130,10 @@ describe('saveKOSyncFilename (#7864)', () => {
 
     const first = saveKOSyncFilename(envConfig, readerBook, 'First.epub');
     const second = saveKOSyncFilename(envConfig, readerBook, 'Second.epub');
-    await second;
+    // The library is written one save after the other, so the second waits for the first.
+    await vi.waitFor(() => expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1));
     finishFirstWrite();
-    await first;
+    await Promise.all([first, second]);
 
     const opened = useBookDataStore.getState().getBookData('h1')!.book!;
     expect(opened.metadata?.kosyncFilename).toBe('Second.epub');

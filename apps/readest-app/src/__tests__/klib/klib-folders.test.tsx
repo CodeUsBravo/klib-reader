@@ -152,6 +152,6 @@ describe('KLib menu: Downloads and Folders', () => {
     render(<KLibSidebar folderActions={{ downloadsFolder: null, findBooksInFolder }} />);
     expect((entry('Downloads') as HTMLButtonElement).disabled).toBe(true);
     expect((entry('Folders') as HTMLButtonElement).disabled).toBe(true);
-    expect(entry('Folders').textContent).toContain('In the app');
+    expect(entry('Folders').textContent).toContain('App only');
   });
 });

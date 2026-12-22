@@ -3,6 +3,12 @@ import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import ja from '../../../public/locales/ja/translation.json';
 

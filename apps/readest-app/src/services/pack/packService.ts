@@ -319,13 +319,17 @@ export async function extractCollectionPack(
         continue;
       }
 
-      if (rawName === MANIFEST_FILENAME || rawName.endsWith(`/${MANIFEST_FILENAME}`)) {
+      if (
+        [MANIFEST_FILENAME, ...LEGACY_MANIFEST_FILENAMES].some(
+          (name) => rawName === name || rawName.endsWith(`/${name}`),
+        )
+      ) {
         continue;
       }
 
       const ext = getFileExtension(rawName).toLowerCase();
       // Ignore inner pack/zip archives to prevent recursion bombs
-      if (!ext || ext === READEST_PACK_EXT || ext === 'zip') {
+      if (!ext || PACK_FORMATS.includes(ext) || ext === 'zip') {
         continue;
       }
 

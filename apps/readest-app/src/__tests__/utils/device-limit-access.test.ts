@@ -1,5 +1,11 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 import { getDeviceLimit } from '@/utils/access';
 
 const jwt = (claims: Record<string, unknown>) =>

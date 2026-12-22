@@ -56,6 +56,31 @@ export function createSerialRunner(): <T>(run: () => Promise<T>) => Promise<T> {
   };
 }
 
+/**
+ * Runs `work` for everyone who asks, sharing runs: calls made while one is in
+ * flight share the next, which starts when it ends. A call resolves only after
+ * a run that started after it, so what the caller changed before is covered.
+ * A shared run gets its first caller's argument.
+ *
+ * For work that covers every change at once, such as writing the whole
+ * library: hundreds of changes made side by side then cost a few writes.
+ */
+export function createCoalescedRunner<T>(
+  work: (arg: T) => Promise<void>,
+): (arg: T) => Promise<void> {
+  let last: Promise<void> = Promise.resolve();
+  let next: Promise<void> | null = null;
+  return (arg) => {
+    if (next) return next;
+    const run = () => {
+      next = null;
+      return work(arg);
+    };
+    next = last = last.then(run, run);
+    return next;
+  };
+}
+
 export async function runWithConcurrency<T, R>(
   items: T[],
   concurrency: number,

@@ -44,6 +44,10 @@ vi.mock('@/services/environment', () => ({
   needsPointerWindowControls: () => false,
 }));
 
+// KLib Reader's menu button (☰) opens the Quotes and Dictionary pages, whose
+// modules need the full app; window dragging doesn't involve it.
+vi.mock('@/app/library/components/KLibMainMenu', () => ({ KLibMenuButton: () => null }));
+
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     startDragging,

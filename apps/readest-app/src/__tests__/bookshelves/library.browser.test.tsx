@@ -92,6 +92,8 @@ beforeEach(() => {
   useSettingsStore.setState({
     settings: {
       ...DEFAULT_SYSTEM_SETTINGS,
+      // KLib opens the library as a list; these tests are about the grid.
+      libraryViewMode: 'grid',
       libraryGroupBy: 'none',
       libraryRecentShelfEnabled: false,
       libraryAutoColumns: true,

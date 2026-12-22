@@ -3,7 +3,11 @@ import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Book } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
-import { klibBookIsOneFile, klibBookLocalFile } from '@/services/klib/fileManager';
+import {
+  klibBookIsOneFile,
+  klibBookLocalFile,
+  type KLibFsEntry,
+} from '@/services/klib/fileManager';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useKLibFolderManager } from '@/store/klibFolderManagerStore';
@@ -20,6 +24,23 @@ vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn(async () => {}) })
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, v?: Record<string, unknown>) =>
     s.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(v?.[k] ?? '')),
+}));
+// jsdom has no layout for a virtual list to measure; every row is drawn here.
+// klib-folder-manager-large.browser.test.tsx covers the real one.
+vi.mock('react-virtuoso', () => ({
+  Virtuoso: ({
+    data,
+    itemContent,
+  }: {
+    data: KLibFsEntry[];
+    itemContent: (index: number, entry: KLibFsEntry) => React.ReactNode;
+  }) => (
+    <ul>
+      {data.map((item, index) => (
+        <li key={item.path}>{itemContent(index, item)}</li>
+      ))}
+    </ul>
+  ),
 }));
 vi.mock('@/components/Dialog', () => ({
   default: ({

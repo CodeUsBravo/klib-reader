@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { Book, BookGroupType, ReadingStatus } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
+import type { AppService } from '@/types/system';
+import { createCoalescedRunner } from '@/utils/concurrency';
 import { md5Fingerprint } from '@/utils/md5';
 import { isMainAppWindow } from '@/utils/window';
 
@@ -68,6 +70,22 @@ function buildHashIndex(books: Book[]): Map<string, number> {
   }
   return index;
 }
+
+// Group ids by name: they are looked up for every book on every library change.
+const groupIds = new Map<string, string>();
+const getGroupNameId = (name: string): string => {
+  let id = groupIds.get(name);
+  if (!id) {
+    id = md5Fingerprint(name);
+    groupIds.set(name, id);
+  }
+  return id;
+};
+
+// Each save writes the whole library, so changes made side by side share one.
+const saveLibrary = createCoalescedRunner((appService: AppService) =>
+  appService.saveLibraryBooks(useLibraryStore.getState().library),
+);
 
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   library: [],
@@ -178,7 +196,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       hashIndex: buildHashIndex(newLibrary),
       visibleLibrary: newLibrary.filter((b) => !b.deletedAt),
     });
-    await appService.saveLibraryBooks(newLibrary);
+    await saveLibrary(appService);
   },
   updateBooks: async (
     envConfig: EnvConfigType,
@@ -214,7 +232,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     if (!options?.skipSave) {
       const appService = await envConfig.getAppService();
-      await appService.saveLibraryBooks(newLibrary);
+      await saveLibrary(appService);
     }
   },
 
@@ -244,11 +262,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     library.forEach((book) => {
       if (book.groupName && book.groupName !== BOOK_UNGROUPED_NAME && !book.deletedAt) {
-        groups[md5Fingerprint(book.groupName)] = book.groupName;
+        groups[getGroupNameId(book.groupName)] = book.groupName;
         let nextSlashIndex = book.groupName.indexOf('/', 0);
         while (nextSlashIndex > 0) {
           const groupName = book.groupName.substring(0, nextSlashIndex);
-          groups[md5Fingerprint(groupName)] = groupName;
+          groups[getGroupNameId(groupName)] = groupName;
           nextSlashIndex = book.groupName.indexOf('/', nextSlashIndex + 1);
         }
       }
@@ -311,3 +329,18 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     return result;
   },
 }));
+
+const changedTogether: Book[] = [];
+const commitChangedTogether = createCoalescedRunner((envConfig: EnvConfigType) =>
+  useLibraryStore.getState().updateBooks(envConfig, changedTogether.splice(0)),
+);
+
+/**
+ * `updateBook` for a book changed beside many others, as when a selection is
+ * deleted: the shelf is worked out again for each change of the library, so the
+ * books that are ready together go in together. Resolves once the book is saved.
+ */
+export const updateBookTogether = (envConfig: EnvConfigType, book: Book): Promise<void> => {
+  changedTogether.push(book);
+  return commitChangedTogether(envConfig);
+};

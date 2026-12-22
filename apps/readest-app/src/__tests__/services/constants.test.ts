@@ -271,7 +271,8 @@ describe('services/constants', () => {
     });
 
     it('has library settings', () => {
-      expect(DEFAULT_SYSTEM_SETTINGS.libraryViewMode).toBe('grid');
+      // KLib Reader opens the library as a list (design A).
+      expect(DEFAULT_SYSTEM_SETTINGS.libraryViewMode).toBe('list');
       expect(typeof DEFAULT_SYSTEM_SETTINGS.librarySortBy).toBe('string');
       expect(typeof DEFAULT_SYSTEM_SETTINGS.librarySortAscending).toBe('boolean');
       expect(typeof DEFAULT_SYSTEM_SETTINGS.libraryGroupBy).toBe('string');
@@ -892,12 +893,14 @@ describe('services/constants', () => {
       expect(DOWNLOAD_READEST_URL).toMatch(/^https:\/\//);
     });
 
-    it('READEST_WEB_BASE_URL is a valid URL', () => {
-      expect(READEST_WEB_BASE_URL).toMatch(/^https:\/\//);
+    // KLib Reader: both follow KLIB_WEB_URL, empty (same site) until KLib's web
+    // version is online; never Readest's servers.
+    it('READEST_WEB_BASE_URL is KLib’s web address, empty for now', () => {
+      expect(READEST_WEB_BASE_URL).toBe('');
     });
 
-    it('READEST_NODE_BASE_URL is a valid URL', () => {
-      expect(READEST_NODE_BASE_URL).toMatch(/^https:\/\//);
+    it('READEST_NODE_BASE_URL is KLib’s web address, empty for now', () => {
+      expect(READEST_NODE_BASE_URL).toBe('');
     });
 
     it('READEST_UPDATER_FILE is a URL ending with .json', () => {

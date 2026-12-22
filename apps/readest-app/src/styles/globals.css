@@ -1926,6 +1926,13 @@ html:not([data-eink='true'])
 html:not([data-eink='true']) .klib-appbar .bg-base-content\/50:not(details *) {
   background-color: rgb(255 255 255 / 0.5);
 }
+/* The Search Options button at the end of the full-text search field. */
+html:not([data-eink='true']) .klib-appbar .search-input + div {
+  background-color: rgb(255 255 255 / 0.2);
+}
+html:not([data-eink='true']) .klib-appbar .search-input + div:hover {
+  background-color: rgb(255 255 255 / 0.28);
+}
 
 /* KLib Reader: navy header at the top of the main-menu drawer. */
 html:not([data-eink='true']) .klib-menu-header-wrap {

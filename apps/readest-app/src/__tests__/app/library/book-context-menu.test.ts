@@ -1,5 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// Share Book needs Readest's account server, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+}));
 
 import { getBookContextMenuItemIds } from '@/app/library/utils/libraryUtils';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
@@ -23,6 +28,9 @@ describe('getBookContextMenuItemIds', () => {
       'group',
       'markFinished',
       'markAbandoned',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',
@@ -85,6 +93,9 @@ describe('getBookContextMenuItemIds', () => {
       'markUnread',
       'markAbandoned',
       'clearStatus',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',
@@ -102,6 +113,9 @@ describe('getBookContextMenuItemIds', () => {
       'markFinished',
       'markAbandoned',
       'clearStatus',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',
@@ -118,6 +132,9 @@ describe('getBookContextMenuItemIds', () => {
       'group',
       'markFinished',
       'clearStatus',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',
@@ -134,6 +151,9 @@ describe('getBookContextMenuItemIds', () => {
       'group',
       'markFinished',
       'markAbandoned',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',
@@ -158,6 +178,9 @@ describe('getBookContextMenuItemIds', () => {
       'group',
       'markFinished',
       'markAbandoned',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',
@@ -178,6 +201,9 @@ describe('getBookContextMenuItemIds', () => {
       'group',
       'markFinished',
       'markAbandoned',
+      // KLib Reader: ReadEra-style reading lists.
+      'toggleToRead',
+      'toggleFavorite',
       'showDetails',
       'showInFinder',
       'searchGoodreads',

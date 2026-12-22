@@ -42,9 +42,9 @@ describe('createVaultNote', () => {
         'author: "Ann Author"',
         'cover: "[[bookhash1.png]]"',
         'progress: 12',
-        'readest_book_id: bookhash1',
+        'klib_book_id: bookhash1',
         'tags:',
-        '  - readest',
+        '  - klib',
         '---',
         '',
         '# Highlights',
@@ -266,7 +266,7 @@ describe('mergeVaultNote', () => {
   it('adds the progress property to a note created before progress was known', () => {
     const first = sync(createVaultNote({ ...book, progress: null }), [hl('a1')]);
     const { text } = sync(first.text, [hl('a1')], first.written);
-    expect(text).toContain('\nprogress: 12\nreadest_book_id: bookhash1\n');
+    expect(text).toContain('\nprogress: 12\nklib_book_id: bookhash1\n');
   });
 
   it('updates a quoted progress key instead of adding a second one', () => {

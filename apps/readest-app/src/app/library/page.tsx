@@ -21,7 +21,6 @@ import {
 } from '@/services/bookService';
 import { debounce } from '@/utils/debounce';
 import { createSerialRunner, runWithConcurrency } from '@/utils/concurrency';
-import { createThrottledCheckpoint } from '@/utils/checkpoint';
 import { DEFAULT_NEARBY_WORDS } from '@/utils/searchConfig';
 import { addLibrarySearchHistory } from './utils/searchHistory';
 import type { LibrarySearchTarget } from '@/types/book';
@@ -82,7 +81,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useShallow } from 'zustand/react/shallow';
-import { useLibraryStore } from '@/store/libraryStore';
+import { updateBookTogether, useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useLibraryRefresh } from './hooks/useLibraryRefresh';
@@ -139,8 +138,10 @@ import { AboutWindow } from '@/components/AboutWindow';
 import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { QuotesDialog } from '@/components/klib/QuotesDialog';
+import { DuplicatesDialog } from '@/components/klib/DuplicatesDialog';
 import FolderManager, { type KLibPlace } from '@/components/klib/FolderManager';
 import { isKLibPathInside, klibBookForFile } from '@/services/klib/fileManager';
+import { removeKLibBooks } from '@/services/klib/removeBooks';
 import { ReadEraImportProgress, ReadEraImportSummaryDialog } from '@/components/klib/ReadEraImport';
 import { useReadEraImportJob } from '@/services/klib/readEraImportJob';
 import { KeyboardShortcutsHelp } from '@/components/KeyboardShortcutsHelp';
@@ -161,6 +162,7 @@ import { useTransferManager } from '@/hooks/useTransferQueue';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import { createBookGroups, findGroupById, getBreadcrumbs } from './utils/libraryUtils';
+import { createImportCommits } from './utils/importCommits';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
@@ -199,11 +201,6 @@ import { useKLibDownloadsFolder } from './hooks/useKLibDownloadsFolder';
 const AUTO_IMPORT_MIN_SIZE_BYTES = 20 * 1024;
 
 const IMPORT_CONCURRENCY = 4;
-// How often the library index is persisted during a long import (#5601). A
-// crash/kill mid-run loses at most this much work instead of the entire run;
-// keep it long enough that the full-library serialization stays a rounding
-// error next to the per-file parse/copy work.
-const IMPORT_CHECKPOINT_INTERVAL_MS = 15 * 1000;
 // One import run at a time, app-wide: the manual Import-from-Folder flow and
 // the watched-folder auto-scan must not interleave — each builds a lookup
 // index over the same live library array, so overlapping runs re-import the
@@ -290,7 +287,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     isPullingLibrary,
     syncProgress,
     updateBook,
-    updateBooks,
     setLibrary,
     getGroupId,
     getGroupName,
@@ -309,7 +305,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       isPullingLibrary: s.isPullingLibrary,
       syncProgress: s.syncProgress,
       updateBook: s.updateBook,
-      updateBooks: s.updateBooks,
       setLibrary: s.setLibrary,
       getGroupId: s.getGroupId,
       getGroupName: s.getGroupName,
@@ -1403,34 +1398,24 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // never reach disk are what re-imports and duplicate rows are made of.
     // Saving per book would bring back the "library.json save dominates large
     // imports" cost, hence the throttle.
-    const checkpoint = createThrottledCheckpoint(async () => {
-      const currentLibrary = useLibraryStore.getState().library;
-      const currentAppService = await envConfig.getAppService();
-      await currentAppService.saveLibraryBooks(currentLibrary);
-    }, IMPORT_CHECKPOINT_INTERVAL_MS);
+    const commits = createImportCommits(envConfig);
 
     // A true worker pool (not the old barrier batches of 4): a slow file no
-    // longer stalls three finished siblings, and each completed book streams
-    // into the store immediately so the shelf renders incrementally.
+    // longer stalls three finished siblings, and completed books stream into
+    // the store every few seconds so the shelf renders incrementally.
     await runWithConcurrency(effectiveFiles, IMPORT_CONCURRENCY, async (selectedFile) => {
       const book = await processFile(selectedFile);
-      if (book) {
-        await updateBooks(envConfig, [book], { skipSave: true });
-        checkpoint.touch();
-      }
+      if (book) commits.add(book);
     });
     // One audiobook at a time: each reads every one of its files' tags.
     for (const group of groupKLibAudioSources(audioFiles)) {
       const book = await processAudiobook(group);
-      if (book) {
-        await updateBooks(envConfig, [book], { skipSave: true });
-        checkpoint.touch();
-      }
+      if (book) commits.add(book);
     }
 
     // Persist whatever the last checkpoint hasn't covered.
     if (successfulImports.length > 0) {
-      await checkpoint.flush();
+      await commits.flush();
     }
 
     pushLibrary();
@@ -1577,6 +1562,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         purge: _('Failed to purge book data: {{title}}', { title: book.title }),
       };
 
+      const inReadestCloud = isReadestCloudStorageActive(useSettingsStore.getState().settings);
+
       try {
         // Purge also erases the book's synced progress and notes, or the next
         // open pulls them straight back (#6532). It runs first: if the network
@@ -1595,12 +1582,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             // own older page-turn progress in the whole-row sync merge — see
             // markBookDeleted for what broke without that (#6663).
             markBookDeleted(book, Date.now(), deleteAction === 'purge');
+            if (!inReadestCloud) book.uploadedAt = null;
           } else {
             // "Remove from Device Only" must never leave stale authorization
             // from an older delete/re-import cycle on the live row.
             book.fileSyncDeletionRequestedAt = null;
           }
-          await updateBook(envConfig, book);
+          await updateBookTogether(envConfig, book);
           clearBookData(book.hash);
           if (syncBooks) pushLibrary();
         }
@@ -1613,14 +1601,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // ("Remove from Cloud Only" is not offered for those providers — see
         // BookDetailModal.)
         if (deleteAction === 'cloud' || deleteAction === 'both' || deleteAction === 'purge') {
-          if (isReadestCloudStorageActive(useSettingsStore.getState().settings)) {
+          if (inReadestCloud) {
             const transferId = transferManager.queueDelete(book, 1, true);
             if (!transferId) {
               throw new Error('Failed to queue cloud deletion');
             }
-          } else {
+          } else if (deleteAction === 'cloud') {
             book.uploadedAt = null;
-            await updateBook(envConfig, book);
+            await updateBookTogether(envConfig, book);
           }
         }
 
@@ -1965,8 +1953,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   };
 
   const klibRemoveBooks = async (books: Book[]) => {
-    const remove = handleBookDelete('both');
-    for (const book of books) await remove(book, false);
+    const failed = await removeKLibBooks(envConfig, books);
+    if (failed.length > 0) {
+      eventDispatcher.dispatch('toast', {
+        message: _('Failed to delete book: {{title}}', {
+          title: listFormater(false).format(failed.map((book) => book.title)),
+        }),
+        type: 'error',
+      });
+    }
     pushLibrary();
   };
 
@@ -2798,6 +2793,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         onOpenFile={klibOpenFile}
         onPickFolder={klibPickManagedFolder}
         onRemoveBooks={klibRemoveBooks}
+        prepareFolder={klibPrepareFolder}
+      />
+      <DuplicatesDialog
+        onRemoveBooks={klibRemoveBooks}
+        onUseFile={async (path) => {
+          await importBooks([{ path }], undefined, { klibUserFiles: true });
+        }}
         prepareFolder={klibPrepareFolder}
       />
       <KLibCopyPrompt onPickCopyFolder={pickKLibCopyFolder} />

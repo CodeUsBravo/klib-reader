@@ -1,6 +1,13 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildShareUrl, parseShareDeepLink } from '@/utils/share';
+
+// Readest's own share links, as when KLib Reader has a web version (KLIB_WEB_URL set).
+// klib/klib-share-links.test.ts covers KLib with no web version.
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_WEB_URL: 'https://web.readest.com',
+}));
 
 describe('buildShareUrl', () => {
   it('builds the canonical https URL for a token', () => {

@@ -46,6 +46,8 @@ beforeEach(() => {
   useSettingsStore.setState({
     settings: {
       ...DEFAULT_SYSTEM_SETTINGS,
+      // KLib opens the library as a list; these tests are about the grid.
+      libraryViewMode: 'grid',
       // version: real settings always have one; its absence is what
       // useEnsureSettingsLoaded (BookshelvesDialog) treats as "not hydrated
       // yet", which would leave BookshelvesEditor never mounting here.

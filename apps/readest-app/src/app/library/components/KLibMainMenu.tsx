@@ -10,6 +10,7 @@
  *   Collections · Authors · Series
  *   Downloads · Folders · Folder Manager     (device files; the manager browses
  *                                            and manages them, components/klib/FolderManager)
+ *   Find Duplicates                          (components/klib/DuplicatesDialog)
  *   Quotes · Dictionary
  *   Settings
  *
@@ -34,6 +35,7 @@ import {
   PiBooks,
   PiBookmarkSimple,
   PiCheckCircle,
+  PiCopy,
   PiDownloadSimple,
   PiFolderOpen,
   PiFolderSimple,
@@ -55,6 +57,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
 import { setQuotesDialogVisible } from '@/components/klib/QuotesDialog';
+import { useKLibDuplicates } from '@/store/klibDuplicatesStore';
 import { useKLibFolderManager } from '@/store/klibFolderManagerStore';
 import { md5Fingerprint } from '@/utils/md5';
 import { navigateToLibrary } from '@/utils/nav';
@@ -111,7 +114,7 @@ interface MenuEntry {
 const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
   const _ = useTranslation();
   const router = useRouter();
-  const { library } = useLibraryStore();
+  const library = useLibraryStore((s) => s.library);
   const { settings, setSettingsDialogOpen } = useSettingsStore();
   const watched = settings.autoImportFolders;
 
@@ -212,6 +215,12 @@ const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
             if (folderActions?.downloadsFolder) useKLibFolderManager.getState().open();
           },
         },
+        {
+          id: 'duplicates',
+          label: _('Find Duplicates'),
+          Icon: PiCopy,
+          onSelect: () => useKLibDuplicates.getState().open(),
+        },
       ],
       [
         {
@@ -297,7 +306,7 @@ const MenuSections: React.FC<{ onNavigate?: () => void; folderActions?: KLibFold
                   disabled={disabled}
                   onClick={() => select(entry)}
                   className={clsx(
-                    'flex h-11 w-full items-center gap-4 rounded-full px-3 text-start text-sm',
+                    'flex h-11 w-full items-center gap-3 rounded-full px-3 text-start text-sm',
                     'focus-visible:ring-base-content/20 focus-visible:outline-hidden focus-visible:ring-2',
                     'eink-bordered',
                     active
@@ -310,8 +319,8 @@ const MenuSections: React.FC<{ onNavigate?: () => void; folderActions?: KLibFold
                   <entry.Icon aria-hidden='true' className='h-5 w-5 shrink-0' />
                   <span className='flex-1 truncate'>{entry.label}</span>
                   {entry.soon || entry.appOnly ? (
-                    <span className='border-base-content/20 rounded-full border px-2 text-[10px] uppercase tracking-wide'>
-                      {entry.soon ? _('Soon') : _('In the app')}
+                    <span className='shrink-0 text-xs'>
+                      {entry.soon ? _('Soon') : _('App only')}
                     </span>
                   ) : (
                     entry.count !== undefined && (
@@ -332,7 +341,7 @@ const MenuSections: React.FC<{ onNavigate?: () => void; folderActions?: KLibFold
 
 const MenuHeader: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
   const _ = useTranslation();
-  const { library } = useLibraryStore();
+  const library = useLibraryStore((s) => s.library);
   const count = library.filter((book) => !book.deletedAt && !isAudiobook(book)).length;
   return (
     <div className='flex items-center gap-3 px-5 py-5'>

@@ -6,6 +6,7 @@ import {
   READEST_WEB_BASE_URL,
 } from '@/services/constants';
 import { isTauriAppPlatform } from '@/services/environment';
+import { KLIB_SOURCE_URL } from '@/klib';
 import { getAccessToken } from '@/utils/access';
 import type { BookNote, HighlightColor } from '@/types/book';
 import type { NotionSettings } from '@/types/settings';
@@ -109,6 +110,11 @@ const LEGACY_MARKER_ORIGIN = 'https://readest.com';
 const LEGACY_MARKER_ROOT = '/notion-sync';
 // The sync state a note marker adds to the annotation's web link.
 const NOTE_MARKER_PARAM = 'notion';
+// KLib Reader: Notion takes only web links, and with no web version (KLIB_WEB_URL
+// empty) the reader links would be bare paths or klibreader:// links, which
+// Notion rejects, failing every sync. Markers then link to KLib's project page
+// and carry the marker in the fragment.
+const KLIB_MARKER_BASE = `${KLIB_SOURCE_URL}#notion-sync/`;
 
 const READEST_TO_NOTION_COLOR: Record<HighlightColor, string> = {
   red: 'red_background',
@@ -381,7 +387,13 @@ const renderTemplate = (note: BookNote, chapter: string | null, template: NoteTe
 
 // Markers identify the sync's own blocks on a page. They are links readers can
 // open: the book in the web reader, and each note's annotation page.
-const bookMarkerUrl = (bookHash: string): string => `${READEST_WEB_BASE_URL}/reader/${bookHash}`;
+const klibMarkerUrl = (...segments: string[]): string =>
+  `${KLIB_MARKER_BASE}${segments.map(encodeURIComponent).join('/')}`;
+
+const bookMarkerUrl = (bookHash: string): string =>
+  READEST_WEB_BASE_URL
+    ? `${READEST_WEB_BASE_URL}/reader/${bookHash}`
+    : klibMarkerUrl('book', bookHash);
 
 const noteMarkerUrl = (
   bookHash: string,
@@ -389,6 +401,9 @@ const noteMarkerUrl = (
   payloadHash: string,
   blockCount: number,
 ): string => {
+  if (!READEST_WEB_BASE_URL) {
+    return klibMarkerUrl('note', bookHash, note.id, payloadHash, String(blockCount));
+  }
   const link = buildAnnotationWebUrl({ bookHash, noteId: note.id, cfi: note.cfi });
   return `${link}${link.includes('?') ? '&' : '?'}${NOTE_MARKER_PARAM}=${payloadHash}.${blockCount}`;
 };
@@ -402,6 +417,12 @@ const blockLinks = (block: NotionBlock): string[] => {
 
 const legacyMarkerSegments = (url: string): string[] | null => {
   try {
+    if (url.startsWith(KLIB_MARKER_BASE)) {
+      return url
+        .slice(KLIB_MARKER_BASE.length)
+        .split('/')
+        .map((segment) => decodeURIComponent(segment));
+    }
     const parsed = new URL(url);
     if (parsed.origin !== LEGACY_MARKER_ORIGIN) return null;
     const prefix = `${LEGACY_MARKER_ROOT}/`;

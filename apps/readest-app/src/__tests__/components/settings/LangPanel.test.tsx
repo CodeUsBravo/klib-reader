@@ -12,6 +12,12 @@
  * an already-on book stays toggleable so the user can turn it back off.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 import { render, cleanup, screen, fireEvent } from '@testing-library/react';
 
 import LangPanel from '@/components/settings/LangPanel';

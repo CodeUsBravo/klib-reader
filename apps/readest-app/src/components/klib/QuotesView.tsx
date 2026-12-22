@@ -10,6 +10,7 @@ import { MdSearch } from 'react-icons/md';
 import { IoMdCloseCircle } from 'react-icons/io';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
 import { RiBookmark3Line } from 'react-icons/ri';
+import { Virtuoso, type Components } from 'react-virtuoso';
 
 import BookCover from '@/components/BookCover';
 import { useEnv } from '@/context/EnvContext';
@@ -24,6 +25,7 @@ import {
   getCachedGroups,
   loadAllNotes,
   type BookNotesGroup,
+  type FilteredGroup,
   type NotesKind,
 } from '@/services/klib/allNotes';
 import type { Book, BookNote } from '@/types/book';
@@ -114,6 +116,16 @@ const NoteRow: React.FC<NoteRowProps> = ({ note, query, color, onOpen }) => {
   );
 };
 
+/** The books stay a named list for screen readers while only those near the view are drawn. */
+const listComponents: Components<FilteredGroup, { label: string }> = {
+  List: ({ context, ref, ...props }) => (
+    <ul {...props} ref={ref as React.Ref<HTMLUListElement>} aria-label={context.label} />
+  ),
+  Item: ({ context: _context, item: _item, ...props }) => (
+    <li {...props} className='border-base-content/5 border-b' />
+  ),
+};
+
 interface QuotesViewProps {
   /** Called just before a note opens its book, so the window can close. */
   onOpenBook?: () => void;
@@ -133,6 +145,7 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const lastProgressAt = useRef(0);
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!appService) return;
@@ -196,6 +209,89 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
 
   const loading = progress !== null;
   const nothingYet = !groups.length;
+
+  const renderBook = ({ book, notes, bookMatched }: FilteredGroup) => {
+    const open = isOpen(book.hash);
+    const c = countNotes(notes);
+    const visible = showAll.has(book.hash) ? notes : notes.slice(0, NOTES_PER_BOOK);
+    return (
+      <>
+        <button
+          type='button'
+          aria-expanded={open}
+          onClick={() => toggle(book.hash)}
+          className='not-eink:hover:bg-base-200/60 flex w-full items-center gap-3 px-1 py-2 text-start'
+        >
+          <span className='h-14 w-10 shrink-0 overflow-hidden rounded'>
+            <BookCover book={book} mode='list' />
+          </span>
+          <span className='flex min-w-0 flex-1 flex-col'>
+            <span dir='auto' className='truncate font-semibold'>
+              {bookMatched ? <Marked text={book.title} query={query} /> : book.title}
+            </span>
+            {book.author && (
+              <span dir='auto' className='truncate text-sm not-eink:opacity-70'>
+                {bookMatched ? <Marked text={book.author} query={query} /> : book.author}
+              </span>
+            )}
+            <span className='text-xs not-eink:opacity-60'>
+              {[
+                c.quotes === 1
+                  ? _('1 quote')
+                  : c.quotes
+                    ? _('{{count}} quotes', { count: c.quotes })
+                    : null,
+                c.notes === 1
+                  ? _('1 note')
+                  : c.notes
+                    ? _('{{count}} notes', { count: c.notes })
+                    : null,
+                c.bookmarks === 1
+                  ? _('1 bookmark')
+                  : c.bookmarks
+                    ? _('{{count}} bookmarks', { count: c.bookmarks })
+                    : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </span>
+          <PiCaretDown
+            aria-hidden='true'
+            className={clsx('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')}
+          />
+        </button>
+        {open && (
+          <ul className='pb-2 ps-2'>
+            {visible.map((note) => (
+              <NoteRow
+                key={note.id}
+                note={note}
+                query={query}
+                color={
+                  settings?.globalReadSettings
+                    ? getHighlightColorHex(settings, note.color)
+                    : undefined
+                }
+                onOpen={() => openNote(book, note)}
+              />
+            ))}
+            {visible.length < notes.length && (
+              <li className='px-3 py-1'>
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-sm'
+                  onClick={() => setShowAll((prev) => new Set(prev).add(book.hash))}
+                >
+                  {_('Show all {{count}}', { count: notes.length })}
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
@@ -263,7 +359,7 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
             />
           </>
         ) : (
-          <span>
+          <span className={shown.length ? undefined : 'invisible'}>
             {shown.length === 1
               ? _('From 1 book')
               : _('From {{count}} books', { count: shown.length })}
@@ -271,99 +367,28 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
         )}
       </div>
 
-      <ul aria-label={_('Books')} className='min-h-0 flex-1 overflow-y-auto pb-4'>
-        {shown.map(({ book, notes, bookMatched }) => {
-          const open = isOpen(book.hash);
-          const c = countNotes(notes);
-          const visible = showAll.has(book.hash) ? notes : notes.slice(0, NOTES_PER_BOOK);
-          return (
-            <li key={book.hash} className='border-base-content/5 border-b'>
-              <button
-                type='button'
-                aria-expanded={open}
-                onClick={() => toggle(book.hash)}
-                className='not-eink:hover:bg-base-200/60 flex w-full items-center gap-3 px-1 py-2 text-start'
-              >
-                <span className='h-14 w-10 shrink-0 overflow-hidden rounded'>
-                  <BookCover book={book} mode='list' />
-                </span>
-                <span className='flex min-w-0 flex-1 flex-col'>
-                  <span dir='auto' className='truncate font-semibold'>
-                    {bookMatched ? <Marked text={book.title} query={query} /> : book.title}
-                  </span>
-                  {book.author && (
-                    <span dir='auto' className='truncate text-sm not-eink:opacity-70'>
-                      {bookMatched ? <Marked text={book.author} query={query} /> : book.author}
-                    </span>
-                  )}
-                  <span className='text-xs not-eink:opacity-60'>
-                    {[
-                      c.quotes === 1
-                        ? _('1 quote')
-                        : c.quotes
-                          ? _('{{count}} quotes', { count: c.quotes })
-                          : null,
-                      c.notes === 1
-                        ? _('1 note')
-                        : c.notes
-                          ? _('{{count}} notes', { count: c.notes })
-                          : null,
-                      c.bookmarks === 1
-                        ? _('1 bookmark')
-                        : c.bookmarks
-                          ? _('{{count}} bookmarks', { count: c.bookmarks })
-                          : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </span>
-                <PiCaretDown
-                  aria-hidden='true'
-                  className={clsx('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')}
-                />
-              </button>
-              {open && (
-                <ul className='pb-2 ps-2'>
-                  {visible.map((note) => (
-                    <NoteRow
-                      key={note.id}
-                      note={note}
-                      query={query}
-                      color={
-                        settings?.globalReadSettings
-                          ? getHighlightColorHex(settings, note.color)
-                          : undefined
-                      }
-                      onOpen={() => openNote(book, note)}
-                    />
-                  ))}
-                  {visible.length < notes.length && (
-                    <li className='px-3 py-1'>
-                      <button
-                        type='button'
-                        className='btn btn-ghost btn-sm'
-                        onClick={() => setShowAll((prev) => new Set(prev).add(book.hash))}
-                      >
-                        {_('Show all {{count}}', { count: notes.length })}
-                      </button>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </li>
-          );
-        })}
+      <div ref={setScroller} className='min-h-0 flex-1 overflow-y-auto pb-4'>
+        {shown.length > 0 && scroller && (
+          <Virtuoso
+            customScrollParent={scroller}
+            data={shown}
+            context={{ label: _('Books') }}
+            components={listComponents}
+            computeItemKey={(_index, { book }) => book.hash}
+            itemContent={(_index, group) => renderBook(group)}
+            increaseViewportBy={400}
+          />
+        )}
         {!shown.length && !loading && (
-          <li className='p-6 text-center text-sm not-eink:opacity-60'>
+          <p className='p-6 text-center text-sm not-eink:opacity-60'>
             {nothingYet
               ? _(
                   'No quotes yet. Highlight text while you read and it appears here, grouped by book.',
                 )
               : _('Nothing matches your search')}
-          </li>
+          </p>
         )}
-      </ul>
+      </div>
     </div>
   );
 };

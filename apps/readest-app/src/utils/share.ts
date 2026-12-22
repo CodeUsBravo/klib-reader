@@ -112,6 +112,10 @@ export const shareSelectedText = async (
 };
 
 const isWebReadestHost = (host: string): boolean => {
+  // KLib Reader: with no web version configured (KLIB_WEB_URL is empty) no web
+  // link is a share link. new URL('') would throw and stop every shared article
+  // link before the clipper sees it.
+  if (!READEST_WEB_BASE_URL) return false;
   // Matches the production host and any preview domain Readest may serve from.
   // Conservative: accepts only the exact production host or a *.readest.com
   // subdomain so a third-party site cannot impersonate a share URL.

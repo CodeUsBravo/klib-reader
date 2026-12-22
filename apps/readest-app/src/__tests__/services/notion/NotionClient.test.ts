@@ -368,7 +368,9 @@ describe('NotionClient note sync', () => {
     ).toHaveLength(5);
   });
 
-  test('links the book and note markers to pages that open in Readest', async () => {
+  // KLib Reader has no web version (KLIB_WEB_URL is empty), and Notion takes only
+  // web links: markers link to KLib's project page, the marker in the fragment.
+  test('links the book and note markers to web links Notion accepts', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
       .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
@@ -386,18 +388,56 @@ describe('NotionClient note sync', () => {
     const createBody = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string);
     const appendBody = JSON.parse((fetchMock.mock.calls[2]![1] as RequestInit).body as string);
     expect(createBody.children[0].paragraph.rich_text[0].text.link.url).toBe(
-      'https://web.readest.com/reader/book-hash',
+      'https://github.com/CodeUsBravo/klib-reader#notion-sync/book/book-hash',
     );
     const noteLink = appendBody.children[1].paragraph.rich_text[0].text.link.url as string;
     expect(noteLink).toMatch(
-      new RegExp(
-        `^${buildAnnotationWebUrl({
-          bookHash: 'book-hash',
-          noteId: 'note-1',
-          cfi: 'epubcfi(/6/2!/4)',
-        }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}&notion=[0-9a-f]{32}\\.5$`,
-      ),
+      /^https:\/\/github\.com\/CodeUsBravo\/klib-reader#notion-sync\/note\/book-hash\/note-1\/[0-9a-f]{32}\/5$/,
     );
+    const links = JSON.stringify([createBody, appendBody]).match(/"url":"[^"]*"/g) ?? [];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toMatch(/^"url":"https:\/\//);
+  });
+
+  test("recovers pages and notes from KLib's own markers", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
+      .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
+      .mockResolvedValueOnce(
+        jsonResponse({ results: Array.from({ length: 5 }, (_, i) => ({ id: `block-${i}` })) }),
+      );
+    await new NotionClient(makeSettings(), makeStore().store).syncBookNotes(
+      'book-hash',
+      'Book',
+      [makeNote()],
+      () => 'Chapter',
+    );
+    const createBody = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string);
+    const appendBody = JSON.parse((fetchMock.mock.calls[2]![1] as RequestInit).body as string);
+    const remoteChildren = [createBody.children[0], ...appendBody.children].map(
+      (block: Record<string, unknown>, index: number) => ({ ...block, id: `block-${index}` }),
+    );
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ results: [{ id: PAGE_ID }], has_more: false }))
+      .mockResolvedValueOnce(jsonResponse({ results: remoteChildren, has_more: false }));
+    const freshStore = makeStore();
+    const recovered = await new NotionClient(makeSettings(), freshStore.store).syncBookNotes(
+      'book-hash',
+      'Book',
+      [makeNote()],
+      () => 'Chapter',
+    );
+
+    expect(recovered).toEqual({ success: true, inserted: 0, updated: 0, deleted: 0, skipped: 1 });
+    expect(freshStore.notes.get(`${TARGET_ID}:book-hash:note-1`)?.blockIds).toEqual([
+      'block-1',
+      'block-2',
+      'block-3',
+      'block-4',
+      'block-5',
+    ]);
   });
 
   test('recovers pages and notes whose markers were written by an earlier release', async () => {
@@ -421,8 +461,8 @@ describe('NotionClient note sync', () => {
       copy.paragraph.rich_text[0]!.text.link.url = url;
       return copy;
     };
-    const noteLink = new URL(appendBody.children[1].paragraph.rich_text[0].text.link.url);
-    const [payloadHash, blockCount] = noteLink.searchParams.get('notion')!.split('.');
+    const noteLink = appendBody.children[1].paragraph.rich_text[0].text.link.url as string;
+    const [payloadHash, blockCount] = noteLink.split('/').slice(-2);
     const remoteChildren = [
       withLink(createBody.children[0], 'https://readest.com/notion-sync/book/book-hash'),
       appendBody.children[0],
@@ -783,7 +823,9 @@ describe('NotionClient note sync', () => {
     ).toEqual(await appended(makeSettings()));
   });
 
-  test('gives the template the annotation web link as its link', async () => {
+  // KLib Reader: with no web version the annotation link is a klibreader:// app
+  // link, which Notion rejects, so the text goes without a link.
+  test('leaves out an annotation link Notion would reject', async () => {
     const { store } = makeStore();
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
@@ -806,9 +848,8 @@ describe('NotionClient note sync', () => {
 
     const { children } = JSON.parse((fetchMock.mock.calls[2]![1] as RequestInit).body as string);
     const link = { bookHash: 'book-hash', noteId: 'note-1', cfi: 'epubcfi(/6/2!/4)' };
-    expect(children[2].paragraph.rich_text[0].text.link).toEqual({
-      url: buildAnnotationWebUrl(link),
-    });
+    expect(buildAnnotationWebUrl(link)).toBe(buildAnnotationAppUrl(link));
+    expect(children[2].paragraph.rich_text[0].text.link).toBeUndefined();
     expect(children[3].paragraph.rich_text[0].text.content).toBe(buildAnnotationAppUrl(link));
   });
 

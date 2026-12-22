@@ -80,6 +80,8 @@ const openQuotes = async (width: number) => {
   render(<QuotesDialog />);
   act(() => setQuotesDialogVisible(true));
   await screen.findByText('From 3 books');
+  // The list draws its rows once it has measured itself.
+  await screen.findAllByRole('button', { expanded: false });
 };
 
 describe('KLib Quotes window', () => {
@@ -127,5 +129,40 @@ describe('KLib Quotes window', () => {
     await openQuotes(390);
     fireEvent.click(screen.getByRole('button', { name: /Bookmarks\s*1/ }));
     await screen.findByText('From 1 book');
+  });
+
+  // A long-time reader has notes in a thousand books, and a search unfolds
+  // every book it finds.
+  it('draws only the books near the view, folded or searched', async () => {
+    const COUNT = 1500;
+    const library = Array.from({ length: COUNT }, (_, i) => {
+      const name = String(i).padStart(4, '0');
+      notesOf[`many${i}`] = [
+        note({ text: `Primeira citação do livro ${name}.`, updatedAt: 1_780_000_000_000 - i }),
+        note({ text: 'Outra citação.', updatedAt: 1_760_000_000_000 }),
+      ];
+      return book(`many${i}`, `Livro ${name}`, 'Autora');
+    });
+    useLibraryStore.setState({ library });
+    await page.viewport(412, 800);
+    render(<QuotesDialog />);
+    act(() => setQuotesDialogVisible(true));
+    await screen.findByText(`From ${COUNT} books`);
+    const list = await screen.findByRole('list', { name: 'Books' });
+    expect((await within(list).findAllByText('Livro 0000')).length).toBeGreaterThan(0);
+    expect(list.querySelectorAll('li').length).toBeLessThan(80);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'citacao' } });
+    await within(list).findByText(
+      (_, el) => el?.textContent === '“Primeira citação do livro 0000.”',
+    );
+    expect(list.querySelectorAll('li').length).toBeLessThan(120);
+
+    const scroller = list.closest('.overflow-y-auto')!;
+    await waitFor(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+      expect(within(list).getAllByText('Livro 1499').length).toBeGreaterThan(0);
+    });
+    expect(list.querySelectorAll('li').length).toBeLessThan(120);
   });
 });

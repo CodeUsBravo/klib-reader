@@ -7,6 +7,11 @@
  * keep its plain-text look: no button chrome, same classes as before.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Readest's update checks, which KLib Reader turns off until it publishes its own (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_UPDATER_ENABLED: true,
+}));
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
@@ -122,7 +127,7 @@ describe('AboutWindow version label', () => {
     fireEvent.click(label);
 
     await waitFor(() => expect(mockWriteTextToClipboard).toHaveBeenCalledTimes(1));
-    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('Readest 0.11.20 (Chrome 148)');
+    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('KLib Reader 0.11.20 (Chrome 148)');
   });
 
   it('upgrades the label with the native webview version when available', async () => {
@@ -135,7 +140,7 @@ describe('AboutWindow version label', () => {
 
     await waitFor(() => expect(mockWriteTextToClipboard).toHaveBeenCalledTimes(1));
     expect(mockWriteTextToClipboard).toHaveBeenCalledWith(
-      'Readest 0.11.20 (WebView2 152.0.4191.66)',
+      'KLib Reader 0.11.20 (WebView2 152.0.4191.66)',
     );
   });
 
@@ -148,7 +153,7 @@ describe('AboutWindow version label', () => {
     fireEvent.click(label);
 
     await waitFor(() => expect(mockWriteTextToClipboard).toHaveBeenCalledTimes(1));
-    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('Readest 0.11.20 (Chrome 148)');
+    expect(mockWriteTextToClipboard).toHaveBeenCalledWith('KLib Reader 0.11.20 (Chrome 148)');
   });
 
   it('shows a toast confirming the copy', async () => {

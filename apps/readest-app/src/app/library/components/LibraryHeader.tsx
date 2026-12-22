@@ -169,11 +169,14 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           : {}),
       }}
     >
-      <div className='flex w-full items-center justify-between space-x-6 max-[361px]:space-x-2 sm:space-x-12'>
+      {/* KLib: the main menu button before the search field takes 44px, so the
+          narrow-phone layout (Readest's max-[361px]) starts at 405px, and the
+          field sits closer to that button wherever it shows (below lg). */}
+      <div className='flex w-full items-center justify-between space-x-6 max-[405px]:space-x-2 sm:space-x-12'>
         <KLibMenuButton />
         <div
           ref={searchRef}
-          className='exclude-title-bar-mousedown relative flex w-full items-center ps-4'
+          className='exclude-title-bar-mousedown relative flex w-full items-center ps-2 lg:ps-4'
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setHistoryOpen(false);
           }}
@@ -253,9 +256,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 searchTarget === 'text'
                   ? 'pe-20'
                   : searchQuery
-                    ? 'pe-40 max-[361px]:pe-28'
+                    ? 'pe-40 max-[405px]:pe-19'
                     : isPhone
-                      ? 'pe-30'
+                      ? 'pe-30 max-[405px]:pe-23'
                       : 'pe-32',
                 'bg-base-300/45 border-0',
                 'font-sans text-sm font-light',
@@ -293,7 +296,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           <div
             className={clsx(
               'text-base-content/50 absolute flex items-center gap-1',
-              searchTarget === 'text' ? 'end-14' : 'end-7',
+              searchTarget === 'text' ? 'end-14' : 'end-7 max-[405px]:end-3',
             )}
           >
             {searchQuery && (
@@ -310,13 +313,13 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               <>
                 <span
                   className={clsx(
-                    'bg-base-content/50 mx-2 h-4 w-[0.5px]',
-                    searchQuery && 'max-[361px]:hidden',
+                    'bg-base-content/50 mx-2 h-4 w-[0.5px] max-[405px]:mx-1',
+                    searchQuery && 'max-[405px]:hidden',
                   )}
                 ></span>
                 <Dropdown
                   label={_('Import Books')}
-                  containerClassName={searchQuery ? 'max-[361px]:hidden' : undefined}
+                  containerClassName={searchQuery ? 'max-[405px]:hidden' : undefined}
                   className={clsx(
                     'exclude-title-bar-mousedown dropdown-bottom dropdown-center cursor-pointer',
                   )}
@@ -358,7 +361,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               id={historyId}
               role='region'
               aria-label={_('Search history')}
-              className='settings-content absolute start-4 end-0 top-full z-20 mt-2'
+              className='settings-content absolute start-2 end-0 top-full z-20 mt-2 lg:start-4'
               // Keep focus in the field: WebKit doesn't focus a pressed button,
               // so the field's blur would close the history before the click (#8494).
               onMouseDown={(event) => event.preventDefault()}

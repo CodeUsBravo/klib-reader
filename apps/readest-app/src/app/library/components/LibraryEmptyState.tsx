@@ -1,6 +1,6 @@
 import * as React from 'react';
 import clsx from 'clsx';
-import { PiBooks } from 'react-icons/pi';
+import { PiBooks, PiHeadphones } from 'react-icons/pi';
 
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
@@ -12,26 +12,31 @@ import LibraryImportButton from './LibraryImportButton';
 
 interface LibraryEmptyStateProps {
   onImport: (anchor: HTMLElement) => void;
+  /** KLib: the Audiobooks view has nothing in it yet. */
+  audiobooks?: boolean;
 }
 
-const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
+const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport, audiobooks = false }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const { user } = useAuth();
   const router = useAppRouter();
   const isMobile = appService?.isMobile ?? false;
+  const Icon = audiobooks ? PiHeadphones : PiBooks;
 
   return (
     <div className='hero-content text-neutral-content text-center'>
       <div className='flex max-w-md flex-col items-center'>
-        <PiBooks aria-hidden className='text-base-content/60 mb-10 size-16' />
+        <Icon aria-hidden className='text-base-content/60 mb-10 size-16' />
         <h1 className='mb-5 text-balance text-4xl font-semibold leading-tight tracking-tight'>
-          {_('Start your library')}
+          {audiobooks ? _('No audiobooks yet') : _('Start your library')}
         </h1>
         <p className='text-base-content/70 mb-12 text-pretty text-base leading-relaxed'>
-          {isMobile
-            ? _('Pick a book from your device to add it to your library.')
-            : _('Drop a book anywhere on this window, or pick one from your computer.')}
+          {audiobooks
+            ? _('Import MP3, M4B or other audio files and they appear here, apart from your books.')
+            : isMobile
+              ? _('Pick a book from your device to add it to your library.')
+              : _('Drop a book anywhere on this window, or pick one from your computer.')}
         </p>
         <div className='flex w-full max-w-xs flex-col gap-3'>
           <LibraryImportButton onImport={onImport} primary />

@@ -38,7 +38,9 @@ function makeMockAppService(fileContent = 'mock epub content'): AppService {
 
 describe('packService', () => {
   describe('isReadestPackFile', () => {
-    it('identifies .rbooks files correctly regardless of casing', () => {
+    it('identifies .kbooks and Readest .rbooks files regardless of casing', () => {
+      expect(isReadestPackFile('collection.kbooks')).toBe(true);
+      expect(isReadestPackFile('/path/to/my_books.KBOOKS')).toBe(true);
       expect(isReadestPackFile('collection.rbooks')).toBe(true);
       expect(isReadestPackFile('/path/to/my_books.RBOOKS')).toBe(true);
       expect(isReadestPackFile('books.epub')).toBe(false);
@@ -53,7 +55,7 @@ describe('packService', () => {
       expect(result).toBeNull();
     });
 
-    it('creates a .rbooks archive with manifest and book entries', async () => {
+    it('creates a .kbooks archive with manifest and book entries', async () => {
       const appService = makeMockAppService('dummy epub binary data');
       const book1 = makeBook({ title: 'Book One', hash: 'hash1' });
       const book2 = makeBook({ title: 'Book Two', hash: 'hash2', format: 'PDF' });
@@ -90,7 +92,7 @@ describe('packService', () => {
       );
 
       // Verify manifest metadata
-      expect(extracted?.manifest?.format).toBe('rbooks');
+      expect(extracted?.manifest?.format).toBe('kbooks');
       expect(extracted?.manifest?.books.length).toBe(2);
       expect(extracted?.manifest?.collection?.name).toBe('World Classics');
     });
@@ -287,6 +289,23 @@ describe('packService', () => {
       expect(extracted).not.toBeNull();
       expect(extracted?.collectionName).toBeUndefined();
       expect(extracted?.books.length).toBe(1);
+    });
+
+    it('skips packs inside a pack, KLib and Readest ones alike', async () => {
+      await configureZip();
+      const { BlobWriter, Uint8ArrayReader, ZipWriter } = await import('@zip.js/zip.js');
+      const blobWriter = new BlobWriter('application/zip');
+      const zipWriter = new ZipWriter(blobWriter);
+      const encode = (text: string) => new Uint8ArrayReader(new TextEncoder().encode(text));
+      await zipWriter.add('inner.kbooks', encode('pack'));
+      await zipWriter.add('inner.rbooks', encode('pack'));
+      await zipWriter.add('book.epub', encode('epub content'));
+      await zipWriter.close();
+
+      const extracted = await extractCollectionPack(
+        await (await blobWriter.getData()).arrayBuffer(),
+      );
+      expect(extracted?.books.map((book) => book.file.name)).toEqual(['book.epub']);
     });
   });
 });

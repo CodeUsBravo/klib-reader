@@ -32,7 +32,7 @@ const readState = async (appService: AppService, bookHash: string): Promise<Vaul
 };
 
 // A note the user renamed or moved inside the folder, or one another device
-// created, is found again by its `readest_book_id` property.
+// created, is found again by its `klib_book_id` property (`readest_book_id` on notes Readest made).
 const findNote = async (appService: AppService, folder: string, bookHash: string) => {
   const files = await appService.readDirectory(folder, 'None', ['md']);
   for (const { path } of files) {

@@ -12,6 +12,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useReadEraImportJob } from '@/services/klib/readEraImportJob';
 
 const formatCount = (value: number) => value.toLocaleString();
+/** A `count` for a translated string: a text count skips the singular form, so 1 stays a number. */
+const pluralCount = (value: number) => (value === 1 ? value : formatCount(value));
 
 export const ReadEraImportProgress = () => {
   const _ = useTranslation();
@@ -142,7 +144,7 @@ export const ReadEraImportSummaryDialog = () => {
                 <p className='text-base-content/80'>
                   {_(
                     '{{count}} notes could not be matched to their text and were put at the start of their chapter.',
-                    { count: formatCount(summary.notesUnplaced) },
+                    { count: pluralCount(summary.notesUnplaced) },
                   )}
                 </p>
               )}
@@ -163,7 +165,7 @@ export const ReadEraImportSummaryDialog = () => {
                   <p className='text-base-content/80'>
                     {_(
                       '{{count}} ReadEra books are not in your library. Add them, then import the backup again to bring their notes.',
-                      { count: formatCount(summary.missing.length) },
+                      { count: pluralCount(summary.missing.length) },
                     )}
                   </p>
                   <button
@@ -183,7 +185,7 @@ export const ReadEraImportSummaryDialog = () => {
                             {[
                               book.author,
                               book.notes > 0
-                                ? _('{{count}} notes', { count: formatCount(book.notes) })
+                                ? _('{{count}} notes', { count: pluralCount(book.notes) })
                                 : '',
                             ]
                               .filter(Boolean)

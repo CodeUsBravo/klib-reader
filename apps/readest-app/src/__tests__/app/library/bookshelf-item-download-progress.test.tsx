@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import type { Book } from '@/types/book';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useTransferStore } from '@/store/transferStore';
 
 // A queued download's progress ticks ~10 times a second. Each card reads its own
@@ -108,5 +109,16 @@ describe('queued download progress on a card (#8489)', () => {
     act(() => useTransferStore.getState().updateTransferProgress(id, 30, 30, 100, 30));
     renderShelf({ a: 60 });
     expect(callsFor('a').at(-1)?.transferProgress).toBe(60);
+  });
+});
+
+describe('cover thumbnails and sync steps (#8489)', () => {
+  it('redraw no card: the shelf hands each card what changed', () => {
+    useLibraryStore.getState().setLibrary(books);
+    renderShelf();
+    const before = bookItem.mock.calls.length;
+    act(() => useLibraryStore.getState().setBookCoverThumbnail('a', null, 'thumb://a'));
+    act(() => useLibraryStore.getState().setSyncProgress(0.5));
+    expect(bookItem.mock.calls.length - before).toBe(0);
   });
 });

@@ -1,5 +1,11 @@
 // @vitest-environment node
 import { describe, test, expect, beforeEach, vi } from 'vitest';
+// Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+vi.mock('@/klib', async (orig) => ({
+  ...(await orig<typeof import('@/klib')>()),
+  KLIB_ACCOUNTS_ENABLED: true,
+  KLIB_ALL_FEATURES_FREE: false,
+}));
 
 // transferManager is a singleton with heavy dependencies; mock it so the test
 // only observes whether ingestFile decided to queue an upload.

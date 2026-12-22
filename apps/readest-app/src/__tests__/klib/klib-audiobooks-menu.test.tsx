@@ -1,5 +1,6 @@
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Book } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -63,5 +64,21 @@ describe('KLib menu: Audiobooks', () => {
     render(<KLibSidebar folderActions={folderActions} />);
     expect(entry('Audiobooks').getAttribute('aria-current')).toBe('page');
     expect(entry('Books & Documents').getAttribute('aria-current')).toBeNull();
+  });
+
+  // The sidebar stays open beside the library on a wide screen, so what it
+  // redraws on, it redraws on all the time.
+  it('does not redraw for cover thumbnails and sync steps', () => {
+    useLibraryStore.getState().setLibrary([book('novel', 'EPUB'), book('listen', 'AUDIO')]);
+    const onRender = vi.fn();
+    render(
+      <Profiler id='menu' onRender={onRender}>
+        <KLibSidebar folderActions={folderActions} />
+      </Profiler>,
+    );
+    onRender.mockClear();
+    act(() => useLibraryStore.getState().setBookCoverThumbnail('novel', null, 'thumb://novel'));
+    act(() => useLibraryStore.getState().setSyncProgress(0.5));
+    expect(onRender).not.toHaveBeenCalled();
   });
 });
