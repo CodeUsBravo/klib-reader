@@ -25,7 +25,7 @@ version heading when that version is built.
 
 | Check | Android build 6 (`14d7318`) | Now |
 | --- | --- | --- |
-| Unit tests (Node 24, as the builds use) | 216 of 20,049 failing in 58 files | 0 of 20,081 failing (37 skipped by design) |
+| Unit tests (Node 24, as the builds use) | 216 of 20,049 failing in 58 files | 0 of 20,137 failing (37 skipped by design) |
 | Layout tests in a real browser (Chromium) | 40 of 2,153 failing in 11 files | 7 of 2,153 failing in 2 files, the same 7 as in Readest itself here |
 | Walk through 16 screens, phone and PC size | not done | no errors in the console |
 | Accessibility check (axe, 8 screens, light and dark) | not done | 1 KLib-fixable problem found and fixed |
@@ -38,6 +38,22 @@ expected Readest's accounts, paid plans, update checks or names. Those tests
 now switch Readest's mode back on (the `@/klib` switches) so they keep checking
 Readest's own code paths, or expect KLib's names and defaults. A failing test
 now always means something is wrong.
+
+### New: Find Duplicates
+
+- In the main menu. Finds extra copies of the same file, and the same title and
+  author in other files or formats.
+- Nothing is ticked at first, and the last copy of a book can't be ticked. An
+  identical file is compared byte for byte (full MD5) before it is deleted.
+  Books that leave the library keep their file unless "Also delete the files"
+  is ticked. Matches whose title or author differs or is unknown say "Check
+  first", and Tick Extra Copies skips them.
+- Checks: 51 new tests; a check of 4,450 made-up books takes 3 to 5 seconds in a
+  browser.
+- Errors found and fixed: a book the library failed to remove was still counted
+  as removed; the "Check first" note was cut off on phones.
+- Not yet tried: deleting real files on Android or Windows. Removing hundreds
+  of books at once is still slow; that belongs to the large-library work.
 
 ### Changed
 
@@ -129,6 +145,7 @@ Commit `d14c45a` "KLib: Windows and Linux builds". Run
 [50358677122](https://github.com/CodeUsBravo/klib-reader/actions/runs/50358677122):
 success on the first try. Release `klib-desktop-0.12.26-1`: Windows x64 setup
 `.exe` (67 MB), Linux `.deb` (183 MB), `.rpm` (146 MB) and AppImage (216 MB).
+The Windows app was confirmed working on the PC on 2026-12-22.
 
 ### Changed
 
