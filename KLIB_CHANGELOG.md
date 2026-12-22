@@ -18,16 +18,44 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
-Quality pass started 2026-12-18. Changes land here first and move under a
-version heading when that version is built.
+### Errors found and fixed
+
+- **A second copy of a book came and went after a restart.** Importing two
+  files of the same book (same title, author and details, different bytes)
+  showed one book, as Readest intends: the newer file takes over the older
+  one's entry. After a restart there were one or two, by chance (4 of 8 tries,
+  the same before and after the speed work). Two causes: two such files
+  imported together each missed the other, and the entry for the old file was
+  marked deleted only in the import's own list, so a save made a moment
+  earlier kept it alive on disk. Now both files merge every time (10 of 10
+  tries) and a new test checks the first cause.
 
 ### Checks
 
-| Check | Android build 6 (`14d7318`) | Now |
+- Unit tests: 20,155, 0 failing (37 skipped by design). Type check, lint and
+  format clean.
+
+---
+
+## Android build 7 and Desktop build 3 (0.12.26), 2026-12-22
+
+Commit `f94b88c` "KLib: faster with thousands of books, Find Duplicates,
+quality fixes". Runs
+[51144585687](https://github.com/CodeUsBravo/klib-reader/actions/runs/51144585687)
+(Android) and
+[51144552976](https://github.com/CodeUsBravo/klib-reader/actions/runs/51144552976)
+(Desktop): @@RESULT@@
+
+This commit holds an older copy of this record, without the speed work below;
+the copy here is the full one.
+
+### Checks (quality pass, started 2026-12-18)
+
+| Check | Android build 6 (`14d7318`) | Android build 7 (`f94b88c`) |
 | --- | --- | --- |
-| Unit tests (Node 24, as the builds use) | 216 of 20,049 failing in 58 files | 0 of 20,137 failing (37 skipped by design) |
-| Layout tests in a real browser (Chromium) | 40 of 2,153 failing in 11 files | 7 of 2,153 failing in 2 files, the same 7 as in Readest itself here |
-| Walk through 16 screens, phone and PC size | not done | no errors in the console |
+| Unit tests (Node 24, as the builds use) | 216 of 20,049 failing in 58 files | 0 of 20,154 failing (37 skipped by design) |
+| Layout tests in a real browser (Chromium) | 40 of 2,153 failing in 11 files | 7 of 2,159 failing in 2 files, the same 7 as in Readest itself here |
+| Walk through 18 screens, phone and PC size, with the speed work and Find Duplicates | not done | no errors in the console |
 | Accessibility check (axe, 8 screens, light and dark) | not done | 1 KLib-fixable problem found and fixed |
 | Type check (`tsc`) | clean | clean |
 | Lint (Biome) | clean (2 warnings in Readest's own code) | same |
@@ -39,6 +67,37 @@ now switch Readest's mode back on (the `@/klib` switches) so they keep checking
 Readest's own code paths, or expect KLib's names and defaults. A failing test
 now always means something is wrong.
 
+### Faster with thousands of books
+
+Measured on 5,000 made-up books at phone size with the processor slowed 4 times
+(web version in Chromium; not yet on a phone or in the Windows app).
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Opening the library | 11 to 15 s | about 3 s |
+| Longest freeze while scrolling | 1.4 s | 0.13 s |
+| Opening a folder / going back | 3.0 s / 4.4 s | about 0.9 s each |
+| Importing 12 books | 37 s | 5 to 6 s |
+| Deleting 213 selected books | over 1 min (stopped before it ended) | 19 s |
+
+- List rows load only the covers near the view. Each folder row used to load the
+  cover of every book in it (35,000 page elements on opening, now 2,000).
+- The library no longer redraws for each cover picture, sync step or import.
+- Imports show new books every 2 seconds and save the library every 15 seconds,
+  rather than redrawing for each book.
+- Deleting, syncing or changing many books saves the library once for changes
+  made together, not once per book.
+- The Folder Manager and Quotes draw only the rows near the view. The Folder
+  Manager keeps its place in the list after a rename, move or delete.
+- Errors found and fixed: two library saves at the same moment could overlap, so
+  an older one could finish last; saves now run one after the other. Books that
+  changed while a sync added new ones could lose that change on the shelf.
+- Checks on the merged copy (Node 24): unit tests 20,154 with 4 failing at first,
+  because two test files expected the old way of saving and drawing; both updated
+  and re-run, 0 failing. Layout tests 2,159, only the 7 known failures. Type
+  check, lint and format clean. 4 new test files, 9 changed ones.
+- Not yet tried: a real phone, the Windows app, a real library of this size.
+
 ### New: Find Duplicates
 
 - In the main menu. Finds extra copies of the same file, and the same title and
@@ -48,12 +107,14 @@ now always means something is wrong.
   Books that leave the library keep their file unless "Also delete the files"
   is ticked. Matches whose title or author differs or is unknown say "Check
   first", and Tick Extra Copies skips them.
-- Checks: 51 new tests; a check of 4,450 made-up books takes 3 to 5 seconds in a
-  browser.
+- Checks: 51 new tests. In the web version, checking 4,450 made-up books takes
+  3 to 5 s and removing 350 of them 2.4 s (it hadn't finished after 100 s
+  before the speed work); with 11,125 books in 10,001 folders, checking takes 5
+  to 7 s and removing 875 takes 5 to 6 s, and the library is right after a
+  reload.
 - Errors found and fixed: a book the library failed to remove was still counted
   as removed; the "Check first" note was cut off on phones.
-- Not yet tried: deleting real files on Android or Windows. Removing hundreds
-  of books at once is still slow; that belongs to the large-library work.
+- Not yet tried: deleting real files on Android or Windows.
 
 ### Changed
 
@@ -65,26 +126,6 @@ now always means something is wrong.
   instead of standing out as a light grey block.
 - Menu entries that need the app say "App only" in plain small text.
 - Biome no longer checks the formatting of the vendored libarchive files.
-
-### Windows installer (for Desktop build 2)
-
-These fix the Known issues of Desktop build 1. On the PC since 2026-12-18.
-
-- Windows shows the publisher as "KLib Reader" (was "github").
-- The program file is `klib-reader.exe` (was `readest.exe`). The installer
-  removes the old file and moves the shortcuts.
-- The window opens titled "KLib Reader".
-- Explorer thumbnails and previews come from KLib's own handler
-  (`klib_thumbnail.dll`, CLSID `{47A657C0-5D1E-4909-8DC9-28FC2F954CB5}`), "Open
-  with" uses `KLibReader.<ext>` entries, and settings live under
-  `HKCU\Software\KLib Reader`. Installing build 2 over build 1 removes what
-  build 1 registered under Readest's names, but only entries that point into
-  KLib's own install folder, so a real Readest install is left alone.
-- Checks: the thumbnail DLL type-checks for Windows x64 with its tests; Rust
-  formatting clean; both installer registry tests (with a new build 1 upgrade
-  case) compile with `makensis -WX`; the Windows, rebrand and Tauri config
-  tests pass (26). The installer registry tests can't run in the cloud (Wine
-  crashes there), so installing build 2 on the PC is their real test.
 
 ### Errors found and fixed
 
@@ -129,6 +170,11 @@ These fix the Known issues of Desktop build 1. On the PC since 2026-12-18.
 
 ### Known issues
 
+- Importing a second copy of a book (same title and author, other bytes) shows
+  one book until the app restarts; after a restart there are one or two,
+  differently from run to run. Readest merges such copies by their metadata,
+  and the merge and the save race. Same before and after the speed work (8
+  tries each). Find Duplicates lists both when there are two.
 - 7 layout tests (Word Lens, footnote popup) fail in the cloud test machine for
   Readest's own code as well, so they say nothing about KLib.
 - KLib's own menus and messages are only in English; about 110 of its texts have
@@ -136,6 +182,54 @@ These fix the Known issues of Desktop build 1. On the PC since 2026-12-18.
 - Readest's own code has 2 lint warnings (an unneeded `= undefined` in
   `nativePageTurn.ts`, comma operators in two tests). Left alone so Readest
   updates keep merging cleanly.
+
+---
+
+## Desktop build 2 (0.12.26), 2026-12-22
+
+Commit `7dab24e` "KLib: Windows app and installer named KLib Reader
+throughout". Run
+[51105135248](https://github.com/CodeUsBravo/klib-reader/actions/runs/51105135248):
+success. Release `klib-desktop-0.12.26-2`: Windows setup `.exe` (67 MB), Linux
+`.deb`, `.rpm` and AppImage. Installed and working on the PC (confirmed
+2026-12-22).
+
+### Changed
+
+These fix the Known issues of Desktop build 1.
+
+- Windows shows the publisher as "KLib Reader" (was "github").
+- The program file is `klib-reader.exe` (was `readest.exe`). The installer
+  removes the old file and moves the shortcuts.
+- The window opens titled "KLib Reader".
+- Explorer thumbnails and previews come from KLib's own handler
+  (`klib_thumbnail.dll`, CLSID `{47A657C0-5D1E-4909-8DC9-28FC2F954CB5}`), "Open
+  with" uses `KLibReader.<ext>` entries, and settings live under
+  `HKCU\Software\KLib Reader`. Installing build 2 over build 1 removes what
+  build 1 registered under Readest's names, but only entries that point into
+  KLib's own install folder, so a real Readest install is left alone.
+- Checks: the thumbnail DLL type-checks for Windows x64 with its tests; Rust
+  formatting clean; both installer registry tests (with a new build 1 upgrade
+  case) compile with `makensis -WX`; the Windows, rebrand and Tauri config
+  tests pass (26). The installer registry tests can't run in the cloud (Wine
+  crashes there), so installing build 2 on the PC is their real test.
+
+- Checked by unpacking: the installer holds `klib-reader.exe` and
+  `klib_thumbnail.dll`; the exe's company, description and product name are
+  all "KLib Reader"; the Linux `.deb` installs `/usr/bin/klib-reader` with
+  "KLib Reader.desktop".
+
+### Errors found and fixed
+
+- None in the build. Log notices only: Next.js's Cache-Control note, Node
+  DEP0190 on Windows and DEP0005 in the publish step.
+
+### Known issues
+
+- Linux packages only: the `.deb` maintainer is "Bilingify LLC" (Readest's
+  company) and the menu comment and package description say "Your online
+  library"; the package is named `k-lib-reader`. To be fixed in the 1.0 commit.
+- The phone to PC Google Drive sync round trip is not tested yet.
 
 ---
 
@@ -164,15 +258,14 @@ The Windows app was confirmed working on the PC on 2026-12-22.
 
 ### Known issues
 
-- Found by unpacking the installer (fixed for Desktop build 2, see
-  Unreleased): Windows shows the publisher as "github"; the window is titled
-  "Readest" until the page sets its title; the installer prints "Registering
+- Found by unpacking the installer (fixed in Desktop build 2): Windows shows
+  the publisher as "github"; the window is titled "Readest" until the page sets
+  its title; the installer prints "Registering
   Readest Thumbnail Provider" and shares Readest's Explorer thumbnail handler
   and "Open with" entries, so installing or removing KLib would take over or
   remove a real Readest install's.
-- The program file is still `readest.exe` (fixed for Desktop build 2).
-- The phone to PC Google Drive sync round trip is not tested yet; it needs this
-  build.
+- The program file is still `readest.exe` (fixed in Desktop build 2).
+- The phone to PC Google Drive sync round trip is not tested yet.
 
 ---
 

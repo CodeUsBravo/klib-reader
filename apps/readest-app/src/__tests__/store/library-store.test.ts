@@ -6,10 +6,11 @@ vi.mock('@/services/environment', () => ({
 }));
 
 vi.mock('@/utils/md5', () => ({
-  md5Fingerprint: (value: string) => `md5_${value.replace(/[^a-zA-Z0-9]/g, '_')}`,
+  md5Fingerprint: vi.fn((value: string) => `md5_${value.replace(/[^a-zA-Z0-9]/g, '_')}`),
 }));
 
-import { useLibraryStore } from '@/store/libraryStore';
+import { updateBookTogether, useLibraryStore } from '@/store/libraryStore';
+import { md5Fingerprint } from '@/utils/md5';
 import type { Book } from '@/types/book';
 import type { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
@@ -594,6 +595,66 @@ describe('libraryStore', () => {
 
       const shelf = useLibraryStore.getState().currentBookshelf;
       expect(shelf).toHaveLength(1);
+    });
+  });
+
+  // Every save writes the whole library, so deleting or syncing hundreds of
+  // books can't make one for each of them.
+  describe('saving many changes', () => {
+    test('changes made while the library is being saved share the next save', async () => {
+      const hashes = Array.from({ length: 40 }, (_, i) => `h${i}`);
+      useLibraryStore.getState().setLibrary(hashes.map((hash) => makeBook({ hash })));
+      const saved: Book[][] = [];
+      const saveLibraryBooks = vi.fn(async (books: Book[]) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        saved.push(books);
+      });
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      await Promise.all(
+        hashes.map(async (hash) => {
+          await useLibraryStore.getState().updateBook(envConfig, makeBook({ hash, deletedAt: 5 }));
+          // Once it resolves, the change is on disk.
+          expect(saved.at(-1)!.find((book) => book.hash === hash)!.deletedAt).toBe(5);
+        }),
+      );
+      await useLibraryStore.getState().updateBooks(envConfig, [makeBook({ hash: 'new' })]);
+      expect(saved.at(-1)).toHaveLength(41);
+      expect(saveLibraryBooks.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+
+    test('books changed together go into the library together', async () => {
+      const hashes = Array.from({ length: 40 }, (_, i) => `h${i}`);
+      useLibraryStore.getState().setLibrary(hashes.map((hash) => makeBook({ hash })));
+      const saveLibraryBooks = vi.fn(async (_books: Book[]) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      let changes = 0;
+      const unsubscribe = useLibraryStore.subscribe((state, previous) => {
+        if (state.library !== previous.library) changes += 1;
+      });
+      await Promise.all(
+        hashes.map(async (hash) => {
+          await updateBookTogether(envConfig, makeBook({ hash, deletedAt: 5 }));
+          const saved = saveLibraryBooks.mock.calls.at(-1)![0];
+          expect(saved.find((book) => book.hash === hash)!.deletedAt).toBe(5);
+        }),
+      );
+      unsubscribe();
+      expect(useLibraryStore.getState().visibleLibrary).toEqual([]);
+      expect(changes).toBeLessThanOrEqual(2);
+      expect(saveLibraryBooks.mock.calls.length).toBeLessThanOrEqual(2);
+    });
+
+    test('a group keeps its id without computing it for every book on every change', () => {
+      const books = Array.from({ length: 100 }, (_, i) =>
+        makeBook({ hash: `h${i}`, groupName: `Shelf ${i % 4}/Author ${i % 4}` }),
+      );
+      useLibraryStore.getState().setLibrary(books);
+      vi.mocked(md5Fingerprint).mockClear();
+      useLibraryStore.getState().setLibrary([...books]);
+      expect(md5Fingerprint).not.toHaveBeenCalled();
+      expect(Object.values(useLibraryStore.getState().groups)).toHaveLength(8);
     });
   });
 });

@@ -127,6 +127,40 @@ describe('createAppLocalStore — library hydration (data-loss guard)', () => {
     appService.saveLibraryBooks = originalSave;
   });
 
+  // Each write is the whole library, so a first sync of thousands of books
+  // can't make one for every book its workers add side by side.
+  test('writes additions that arrive together once', async () => {
+    useLibraryStore.getState().setLibrary([makeBook('a')]);
+    vi.mocked(appService.saveLibraryBooks).mockImplementation(async (books: Book[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      savedLibrary = books;
+    });
+    const store = makeStore();
+    const names = Array.from({ length: 20 }, (_, i) => `new${i}`);
+    await Promise.all(
+      names.map(async (name) => {
+        await store.addBookToLibrary(makeBook(name));
+        // Added means it is on disk already.
+        expect(savedLibrary!.some((book) => book.hash === name)).toBe(true);
+      }),
+    );
+    expect(vi.mocked(appService.saveLibraryBooks).mock.calls.length).toBeLessThanOrEqual(2);
+    const shown = useLibraryStore.getState().library.map((book) => book.hash);
+    expect(shown).toEqual(['a', ...names]);
+  });
+
+  test('keeps what changed in the library while additions were being written', async () => {
+    useLibraryStore.getState().setLibrary([makeBook('a')]);
+    vi.mocked(appService.saveLibraryBooks).mockImplementation(async () => {
+      // A page turned in the open book meanwhile.
+      useLibraryStore.getState().updateBookProgress('a', [7, 10], undefined);
+    });
+    await makeStore().addBookToLibrary(makeBook('c'));
+    const { library } = useLibraryStore.getState();
+    expect(library.map((book) => book.hash)).toEqual(['a', 'c']);
+    expect(library[0]!.progress).toEqual([7, 10]);
+  });
+
   test('replaces an older tombstone when a newer live cloud row is discovered', async () => {
     useLibraryStore.getState().setLibrary([
       makeBook('a', {

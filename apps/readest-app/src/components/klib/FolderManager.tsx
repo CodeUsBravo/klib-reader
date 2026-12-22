@@ -29,6 +29,7 @@ import {
   PiArrowBendUpRight,
 } from 'react-icons/pi';
 import type { IconType } from 'react-icons';
+import { Virtuoso, type Components } from 'react-virtuoso';
 
 import Dialog from '@/components/Dialog';
 import { useEnv } from '@/context/EnvContext';
@@ -45,11 +46,12 @@ import {
   copyKLibEntry,
   deleteKLibEntry,
   isKLibAudioFileName,
+  isKLibFileIn,
   isKLibPathInside,
   KLibFileError,
   klibBaseName,
-  klibBookForFile,
   klibBooksAt,
+  klibLibraryFiles,
   klibNameProblem,
   klibParentPath,
   makeKLibFolder,
@@ -102,6 +104,16 @@ const entryIcon = (entry: KLibFsEntry): IconType => {
   return PiBookOpenText;
 };
 
+const NO_BOOKS: Book[] = [];
+
+/** The rows stay a list for screen readers while only those near the view are drawn. */
+const listComponents: Components<KLibFsEntry> = {
+  List: ({ context: _context, ref, ...props }) => (
+    <ul {...props} ref={ref as React.Ref<HTMLUListElement>} />
+  ),
+  Item: ({ context: _context, item: _item, ...props }) => <li {...props} className='pb-0.5' />,
+};
+
 export const FolderManager: React.FC<FolderManagerProps> = ({
   places,
   onOpenFile,
@@ -113,7 +125,6 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
-  const { library, updateBooks } = useLibraryStore();
   const {
     isOpen,
     folder: startFolder,
@@ -121,6 +132,10 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
     close,
     setAvailable,
   } = useKLibFolderManager();
+  // The library page holds this window all the time: closed, it follows no book.
+  const library = useLibraryStore((s) => (isOpen ? s.library : NO_BOOKS));
+  const updateBooks = useLibraryStore((s) => s.updateBooks);
+  const libraryFiles = useMemo(() => klibLibraryFiles(library), [library]);
   const ops = useMemo(() => givenOps ?? tauriFsOps(), [givenOps]);
 
   const [dir, setDir] = useState<string | null>(null);
@@ -135,6 +150,7 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
   const [confirmDelete, setConfirmDelete] = useState<KLibFsEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const loadId = useRef(0);
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
 
   const toast = (message: string, type: 'info' | 'error' = 'info') =>
     eventDispatcher.dispatch('toast', { type, message, timeout: type === 'error' ? 4000 : 2000 });
@@ -142,7 +158,6 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
   const load = useCallback(
     async (path: string) => {
       const id = ++loadId.current;
-      setLoading(true);
       setDenied(false);
       try {
         const ready = prepareFolder ? await prepareFolder(path) : true;
@@ -168,8 +183,10 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
       setActionsFor(null);
       setEditing(null);
       setConfirmDelete(null);
-      if (path) void load(path);
-      else {
+      if (path) {
+        setLoading(true);
+        void load(path);
+      } else {
         loadId.current++;
         setEntries([]);
         setDenied(false);
@@ -228,6 +245,7 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
     else openDir(null);
   };
 
+  // The rows stay while they are read again, and with them the place in the list.
   const refresh = () => dir && load(dir);
 
   // Books read in place follow a moved or renamed file or folder.
@@ -482,10 +500,10 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
 
   const renderEntry = (entry: KLibFsEntry) => {
     if (editing?.mode === 'rename' && editing.entry.path === entry.path) {
-      return <li key={entry.path}>{nameEditor}</li>;
+      return nameEditor;
     }
     const Icon = entryIcon(entry);
-    const inLibrary = !entry.isDir && !!klibBookForFile(library, entry.path);
+    const inLibrary = !entry.isDir && isKLibFileIn(libraryFiles, entry.path);
     const showActions = actionsFor === entry.path;
     const detail = entry.isDir
       ? ''
@@ -493,7 +511,7 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
           .filter(Boolean)
           .join(' · ');
     return (
-      <li key={entry.path} className='flex flex-col'>
+      <div className='flex flex-col'>
         <div className='flex items-center'>
           <button
             type='button'
@@ -541,7 +559,7 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
             )}
           </div>
         )}
-      </li>
+      </div>
     );
   };
 
@@ -619,15 +637,24 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
       );
     }
     return (
-      <ul className='flex flex-col gap-0.5'>
-        {editing?.mode === 'new' && <li>{nameEditor}</li>}
-        {entries.map(renderEntry)}
-        {entries.length === 0 && editing?.mode !== 'new' && (
-          <li className='text-base-content/60 px-3 py-10 text-center text-sm'>
-            {_('No books or folders here')}
-          </li>
+      <>
+        {editing?.mode === 'new' && nameEditor}
+        {entries.length > 0 && scroller && (
+          <Virtuoso
+            customScrollParent={scroller}
+            data={entries}
+            components={listComponents}
+            computeItemKey={(_index, entry) => entry.path}
+            itemContent={(_index, entry) => renderEntry(entry)}
+            increaseViewportBy={400}
+          />
         )}
-      </ul>
+        {entries.length === 0 && editing?.mode !== 'new' && (
+          <p className='text-base-content/60 px-3 py-10 text-center text-sm'>
+            {_('No books or folders here')}
+          </p>
+        )}
+      </>
     );
   };
 
@@ -657,7 +684,7 @@ export const FolderManager: React.FC<FolderManagerProps> = ({
               </button>
             )}
           </div>
-          <div className='min-h-0 flex-1 overflow-y-auto py-2'>
+          <div ref={setScroller} className='min-h-0 flex-1 overflow-y-auto py-2'>
             {dir ? renderFolder() : renderPlaces()}
           </div>
           {confirmDelete && (

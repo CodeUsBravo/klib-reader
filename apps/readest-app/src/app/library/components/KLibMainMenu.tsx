@@ -114,7 +114,7 @@ interface MenuEntry {
 const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
   const _ = useTranslation();
   const router = useRouter();
-  const { library } = useLibraryStore();
+  const library = useLibraryStore((s) => s.library);
   const { settings, setSettingsDialogOpen } = useSettingsStore();
   const watched = settings.autoImportFolders;
 
@@ -341,7 +341,7 @@ const MenuSections: React.FC<{ onNavigate?: () => void; folderActions?: KLibFold
 
 const MenuHeader: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
   const _ = useTranslation();
-  const { library } = useLibraryStore();
+  const library = useLibraryStore((s) => s.library);
   const count = library.filter((book) => !book.deletedAt && !isAudiobook(book)).length;
   return (
     <div className='flex items-center gap-3 px-5 py-5'>

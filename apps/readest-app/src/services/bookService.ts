@@ -272,6 +272,28 @@ export function collectKnownSourcePaths(books: Book[], osPlatform?: OsPlatform):
 }
 
 /**
+ * KLib Reader: imports take turns per metaHash and format, per batch. Two
+ * different files of one book in flight together each missed the other's row
+ * and both pushed one, so a folder import kept one or two rows by chance,
+ * while one after the other they always merge into one.
+ */
+const metaTurns = new WeakMap<object, Map<string, Promise<void>>>();
+const takeMetaTurn = async (owner: object, key: string): Promise<() => void> => {
+  let turns = metaTurns.get(owner);
+  if (!turns) metaTurns.set(owner, (turns = new Map()));
+  const previous = turns.get(key);
+  let release!: () => void;
+  const mine = new Promise<void>((resolve) => (release = resolve));
+  const chain = (previous ?? Promise.resolve()).then(() => mine);
+  turns.set(key, chain);
+  await previous;
+  return () => {
+    release();
+    if (turns.get(key) === chain) turns.delete(key);
+  };
+};
+
+/**
  * Move `book.filePath` into `book.altFilePaths` because `nextFilePath` is about
  * to take its place.
  *
@@ -606,6 +628,7 @@ export async function importBook(
   // past the rollback point below, so the deletion carries the commit's clock
   // — a peer touching the book mid-import must still lose LWW to it.
   let retiredTombstone: Book | undefined;
+  let releaseMetaTurn: (() => void) | undefined;
   const rememberBookState = (book: Book) => {
     if (rollbackBook) return;
     rollbackBook = book;
@@ -781,6 +804,16 @@ export async function importBook(
       : undefined;
     let metaHashMatch = false;
     let oldBookDir: string | undefined;
+    const mergesByMetadata = !transient && !!metaHash;
+    if (mergesByMetadata) {
+      releaseMetaTurn = await takeMetaTurn(lookupIndex ?? books, `${metaHash}:${format}`);
+      // The import we waited for may have added this very file.
+      if (!existingBook) {
+        existingBook = lookupIndex
+          ? lookupIndex.byHash.get(hash)
+          : books.find((b) => b.hash === hash);
+      }
+    }
     if (existingBook) {
       rememberBookState(existingBook);
       if (!transient) {
@@ -799,7 +832,7 @@ export async function importBook(
     // Aggregate all books with same metaHash and format, deduplicating into one entry
     let bestConfigData: string | undefined;
     let mergeResult: BookMergeResult | undefined;
-    if (!transient && metaHash) {
+    if (mergesByMetadata) {
       if (!existingBook) {
         const metaKey = `${metaHash}:${format}`;
         let firstMatch = lookupIndex
@@ -1196,6 +1229,7 @@ export async function importBook(
     console.error('Error importing book:', error);
     throw error;
   } finally {
+    releaseMetaTurn?.();
     // Release the parsed document (a PDF leaks its pdf.js worker otherwise,
     // ~60 MB per imported file — #5387) and the opened file handle.
     try {

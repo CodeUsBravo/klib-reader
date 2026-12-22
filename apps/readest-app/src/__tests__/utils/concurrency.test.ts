@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
-import { createSerialRunner, runWithConcurrency } from '@/utils/concurrency';
+import { createCoalescedRunner, createSerialRunner, runWithConcurrency } from '@/utils/concurrency';
 
 /**
  * Tests for the shared bounded-concurrency runner used by nav build,
@@ -148,5 +148,56 @@ describe('createSerialRunner', () => {
 
     await expect(failing).rejects.toThrow('import exploded');
     await expect(following).resolves.toBe('ok');
+  });
+});
+
+describe('createCoalescedRunner', () => {
+  test('calls made during a run share the next one, and runs never overlap', async () => {
+    let active = 0;
+    let runs = 0;
+    const run = createCoalescedRunner(async (_: string) => {
+      active += 1;
+      expect(active).toBe(1);
+      runs += 1;
+      await wait(10);
+      active -= 1;
+    });
+    const first = run('a');
+    await wait(1);
+    await Promise.all([first, ...Array.from({ length: 50 }, () => run('b'))]);
+    expect(runs).toBe(2);
+  });
+
+  test('a call resolves only after a run that started after it', async () => {
+    const written: number[] = [];
+    let value = 0;
+    const run = createCoalescedRunner(async (_: string) => {
+      const snapshot = value;
+      await wait(5);
+      written.push(snapshot);
+    });
+    const set = async (next: number) => {
+      value = next;
+      await run('');
+      expect(Math.max(...written)).toBeGreaterThanOrEqual(next);
+    };
+    const first = set(1);
+    await wait(1);
+    await Promise.all([first, set(2), set(3)]);
+    expect(written).toEqual([1, 3]);
+  });
+
+  test('a failed run fails its own callers and not the next', async () => {
+    let runs = 0;
+    const run = createCoalescedRunner(async (_: string) => {
+      runs += 1;
+      await wait(1);
+      if (runs === 1) throw new Error('disk full');
+    });
+    const first = run('');
+    const alsoFirst = run('');
+    await expect(first).rejects.toThrow('disk full');
+    await expect(alsoFirst).rejects.toThrow('disk full');
+    await expect(run('')).resolves.toBeUndefined();
   });
 });

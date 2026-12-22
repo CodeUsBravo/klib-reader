@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Book } from '@/types/book';
@@ -59,6 +60,24 @@ vi.mock('@/components/Dialog', () => ({
         {children}
       </div>
     ) : null,
+}));
+
+// jsdom has no layout for a virtual list to measure; every row is drawn here.
+// klib-folder-manager-large.browser.test.tsx covers the real one.
+vi.mock('react-virtuoso', () => ({
+  Virtuoso: ({
+    data,
+    itemContent,
+  }: {
+    data: KLibFsEntry[];
+    itemContent: (index: number, entry: KLibFsEntry) => React.ReactNode;
+  }) => (
+    <ul>
+      {data.map((item, index) => (
+        <li key={item.path}>{itemContent(index, item)}</li>
+      ))}
+    </ul>
+  ),
 }));
 
 const { FolderManager } = await import('@/components/klib/FolderManager');
@@ -219,6 +238,34 @@ describe('KLib Folder Manager: file work', () => {
       'e',
       'm',
     ]);
+  });
+});
+
+// The library page holds the manager all the time, open or not.
+describe('KLib Folder Manager: closed', () => {
+  afterEach(cleanup);
+
+  it('does not redraw while the library changes', () => {
+    useLibraryStore.getState().setLibrary([book('n', '/s/n.epub')]);
+    useSettingsStore.setState({ settings: {} as SystemSettings });
+    const onRender = vi.fn();
+    render(
+      <Profiler id='manager' onRender={onRender}>
+        <FolderManager
+          places={[]}
+          ops={memoryFs([])}
+          onOpenFile={vi.fn()}
+          onPickFolder={vi.fn()}
+          onRemoveBooks={vi.fn()}
+        />
+      </Profiler>,
+    );
+    onRender.mockClear();
+    act(() => useLibraryStore.getState().setBookCoverThumbnail('n', null, 'thumb://n'));
+    act(() =>
+      useLibraryStore.getState().setLibrary([book('n', '/s/n.epub'), book('o', '/s/o.epub')]),
+    );
+    expect(onRender).not.toHaveBeenCalled();
   });
 });
 

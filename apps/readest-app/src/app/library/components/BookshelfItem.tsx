@@ -148,7 +148,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { updateBooks } = useLibraryStore();
+  const updateBooks = useLibraryStore((s) => s.updateBooks);
   const { active: dragActive } = useDndContext();
   const itemRef = useRef<HTMLDivElement>(null);
   const pressWasDragged = useRef(false);
