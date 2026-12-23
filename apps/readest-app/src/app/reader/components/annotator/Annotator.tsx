@@ -158,11 +158,13 @@ import {
   findReadEraDocForBook,
   getReadEraFileMd5,
   parseReadEraBackup,
+  parseReadEraCollections,
   parseReadEraWords,
 } from '@/utils/readera';
 import { convertReadEraDocToBookNotes } from '@/services/annotation/providers/readera';
 import { importReadEraWordsForBook } from '@/services/klib/readEraWords';
-import { importReadEraReview } from '../../utils/klibReadEraReview';
+import { withReadEraPlace } from '@/services/klib/readEraLibrary';
+import { importReadEraBookRow } from '../../utils/klibReadEraBook';
 
 const ZERO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -2731,8 +2733,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         return;
       }
 
-      // KLib Reader: the book's ReadEra rating and review come along too.
-      const reviewImported = await importReadEraReview(envConfig, book.hash, readEraDoc.review);
+      // KLib Reader: what ReadEra knew about the book itself comes along too:
+      // Have read, its lists, the review and the details typed there.
+      const { progress: _progress, ...rowChanges } = await importReadEraBookRow(
+        envConfig,
+        book.hash,
+        readEraDoc,
+        library ? parseReadEraCollections(library) : [],
+      );
       // KLib Reader: and the dictionary words saved in it, with the reader's notes.
       let wordsImported = 0;
       if (appService && library) {
@@ -2750,7 +2758,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         }
       }
       const extras: string[] = [];
+      const { reviews: reviewImported, ...detailChanges } = rowChanges;
       if (reviewImported) extras.push(_('Imported the review'));
+      if (Object.keys(detailChanges).length) extras.push(_('Book details updated'));
       if (wordsImported > 0) {
         extras.push(_('Imported {{count}} dictionary words', { count: wordsImported }));
       }
@@ -2780,13 +2790,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         conversion.notes,
       );
       let updatedConfig = updateBooknotes(bookKey, merged);
-      // Same rule as the Readest importer: only adopt ReadEra's reading
-      // position when this book has none of its own, so importing into a book
-      // you are midway through never moves you.
-      if (updatedConfig && conversion.location && !config.location) {
-        const position = { location: conversion.location };
-        setConfig(bookKey, position);
-        updatedConfig = { ...updatedConfig, ...position };
+      // KLib Reader: the place furthest into the book is kept, as in the
+      // whole-library import. The reader can go back to where they were.
+      const place =
+        updatedConfig && withReadEraPlace(readEraDoc, book, updatedConfig, conversion.location);
+      if (place) {
+        const { location, progress, klibReadEraReadAt } = place;
+        setConfig(bookKey, { location, progress, klibReadEraReadAt, xpointer: undefined });
+        updatedConfig = place;
+        extras.push(_('Moved to where you were in ReadEra'));
       }
       if (updatedConfig) {
         saveConfig(envConfig, bookKey, updatedConfig, settings);
@@ -2800,6 +2812,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           console.warn('Failed to add imported annotation', { note, err });
         }
       }
+
+      if (place?.location) getView(bookKey)?.goTo(place.location);
 
       const imported = added + updated;
       const parts: string[] = [

@@ -10,15 +10,20 @@
  *    then by title and author, then, for a book whose file has the size of an
  *    unpaired document, by the md5 of the whole file;
  * 2. gives each paired book what ReadEra knew about it that lives on the
- *    library row: Favorites, To read, Have read, the review, the series, the
- *    collection and how far it was read. This needs no book opened, so the
- *    whole library gets it at once;
+ *    library row: Favorites, To read, Have read, the review, the title, author
+ *    and series the reader typed there, the collections, and how far a book not
+ *    read in KLib yet was read. This needs no book opened, so the whole library
+ *    gets it at once;
  * 3. then opens the paired books one by one to place their quotes, notes,
  *    bookmarks and reading position (`importReadEraNotesIntoBook`). Notes
  *    already imported are left alone, so a stopped import resumes where it
  *    stopped when it is run again. The same pass places the sentences of the
  *    ReadEra dictionary words (readEraWords.ts) in their books.
+ *
+ * A book read in both apps keeps the place furthest into it. Its percentage and
+ * the place it opens at are one thing, so they always change together.
  */
+import * as CFI from 'foliate-js/epubcfi.js';
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
@@ -28,6 +33,7 @@ import { isAudiobook } from '@/utils/audiobook';
 import { getFilename } from '@/utils/path';
 import {
   type ReadEraCollection,
+  type ReadEraDetails,
   type ReadEraDoc,
   type ReadEraPosition,
   containsTitle,
@@ -37,7 +43,10 @@ import {
 import { groupFingerprint } from '@/utils/groupId';
 import { convertReadEraDocToBookNotes } from '@/services/annotation/providers/readera';
 import { mergeImportedBookNotes } from '@/services/annotation/providers/mrexpt';
-import { withKLibList } from '@/app/library/utils/klibLists';
+import { KLIB_LIST_TAGS, isInKLibList } from '@/app/library/utils/klibLists';
+import { applyBookTagEdits } from '@/app/library/utils/libraryUtils';
+import { latestChangeAt } from '@/utils/booknoteStamp';
+import { type PagePair, isFurtherRead } from './readingPlace';
 import { getKLibReview, withKLibReview } from './bookReview';
 import { type ReadEraWordPlace, placeReadEraWords } from './readEraWords';
 
@@ -216,6 +225,8 @@ export interface ReadEraLibraryChanges {
   toRead: number;
   haveRead: number;
   reviews: number;
+  /** Titles, authors and descriptions the reader typed in ReadEra. */
+  details: number;
   series: number;
   collections: number;
   progress: number;
@@ -226,6 +237,7 @@ export const emptyLibraryChanges = (): ReadEraLibraryChanges => ({
   toRead: 0,
   haveRead: 0,
   reviews: 0,
+  details: 0,
   series: 0,
   collections: 0,
   progress: 0,
@@ -244,11 +256,11 @@ export const parseReadEraSeries = (
   return { name: text };
 };
 
-/** The collection each document is in (the first, for one in several). */
-export const collectionByDoc = (collections: ReadEraCollection[]): Map<string, string> => {
-  const map = new Map<string, string>();
+/** The collections each document is in, in the backup's order. */
+export const collectionsByDoc = (collections: ReadEraCollection[]): Map<string, string[]> => {
+  const map = new Map<string, string[]>();
   for (const collection of collections) {
-    for (const uri of collection.docs) if (!map.has(uri)) map.set(uri, collection.title);
+    for (const uri of new Set(collection.docs)) push(map, uri, collection.title);
   }
   return map;
 };
@@ -256,51 +268,143 @@ export const collectionByDoc = (collections: ReadEraCollection[]): Map<string, s
 /** Library address of a collection: a group, named as ReadEra named it. */
 export const readEraGroupId = (name: string): string => groupFingerprint(name);
 
+/** How far ReadEra had the book read, on the pages KLib counts for it. */
+const readEraProgress = (
+  doc: ReadEraDoc,
+  book: Pick<Book, 'pageCount'>,
+  own: PagePair | null | undefined,
+): PagePair | undefined => {
+  const ratio = Math.min(1, doc.position?.ratio ?? 0);
+  if (!(ratio > 0)) return undefined;
+  const total = own?.[1] || book.pageCount || 100;
+  return [Math.min(total, Math.max(1, Math.round(ratio * total))), total];
+};
+
+const asHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
+
+/**
+ * The title, author, description and series the reader typed over the file's
+ * own in ReadEra. Only what KLib still has as the file gave it is replaced: a
+ * detail edited in KLib stays.
+ */
+const applyReadEraDetails = (
+  book: Book,
+  doc: ReadEraDoc,
+  now: number,
+): { book: Book; details: boolean; series: boolean } => {
+  const { edited, own } = doc;
+  const isFilesOwn = (value: string | undefined, ...names: (string | undefined)[]) =>
+    names.some((name) => name && fileKey(name) === fileKey(value ?? ''));
+  const next: ReadEraDetails = {};
+  const title = edited?.title;
+  if (title && title !== book.title && isFilesOwn(book.title, own?.title, doc.fileName)) {
+    next.title = title;
+  }
+  const author = edited?.author;
+  if (
+    author &&
+    author !== book.author &&
+    (!normalizeText(book.author) || isFilesOwn(book.author, own?.author))
+  ) {
+    next.author = author;
+  }
+  if (edited?.description && !book.metadata?.description) {
+    next.description = asHtml(edited.description);
+  }
+  const series = parseReadEraSeries(doc.series);
+  const current = book.metadata?.series;
+  const takesSeries =
+    !!series &&
+    (!current ||
+      (current !== series.name && isFilesOwn(current, parseReadEraSeries(own?.series)?.name)));
+
+  const details = !!(next.title || next.author || next.description);
+  if (!details && !takesSeries) return { book, details: false, series: false };
+  return {
+    book: {
+      ...book,
+      // The file on disk is named after the title it was imported with.
+      sourceTitle: book.sourceTitle ?? book.title,
+      title: next.title ?? book.title,
+      author: next.author ?? book.author,
+      metadata: {
+        ...(book.metadata ?? { title: book.title, author: book.author, language: '' }),
+        ...next,
+        ...(takesSeries
+          ? {
+              series: series.name,
+              seriesIndex: series.index ?? (current ? undefined : book.metadata?.seriesIndex),
+            }
+          : {}),
+      } as Book['metadata'],
+      metadataUpdatedAt: now,
+    },
+    details,
+    series: takesSeries,
+  };
+};
+
 /**
  * The book with what ReadEra knew about it that lives on the library row.
- * Nothing the reader already set in KLib is overwritten: a review, a series,
- * a collection, a reading status other than "unread", or progress of its own.
+ * What the reader set in KLib stays: a detail, a group, and a status or review
+ * newer than ReadEra's.
  */
 export const applyReadEraToBook = (
   book: Book,
   doc: ReadEraDoc,
   {
-    collection,
+    collections = [],
     getGroupId = readEraGroupId,
     now = Date.now(),
-  }: { collection?: string; getGroupId?: (name: string) => string | undefined; now?: number } = {},
+  }: {
+    collections?: string[];
+    getGroupId?: (name: string) => string | undefined;
+    now?: number;
+  } = {},
 ): { book: Book; changes: Partial<ReadEraLibraryChanges> } => {
   let next = book;
   const changes: Partial<ReadEraLibraryChanges> = {};
-  if (doc.favorite && !next.tags?.some((tag) => tag.trim() === 'Favorites')) {
-    next = withKLibList(next, 'favorites', true);
+  const tags = { add: [] as string[], remove: [] as string[] };
+  if (doc.favorite && !isInKLibList(next, 'favorites')) {
+    tags.add.push(KLIB_LIST_TAGS.favorites);
     changes.favorites = 1;
   }
-  if (doc.toRead && !next.tags?.some((tag) => tag.trim() === 'To read')) {
-    next = withKLibList(next, 'toRead', true);
+  if (doc.toRead && !isInKLibList(next, 'toRead')) {
+    tags.add.push(KLIB_LIST_TAGS.toRead);
     changes.toRead = 1;
   }
-  if (doc.haveRead && (!next.readingStatus || next.readingStatus === 'unread')) {
-    next = { ...next, readingStatus: 'finished', readingStatusUpdatedAt: now };
+  const statusAt = next.readingStatusUpdatedAt ?? 0;
+  if (
+    doc.haveRead &&
+    next.readingStatus !== 'finished' &&
+    (!next.readingStatus || next.readingStatus === 'unread' || (doc.haveReadAt ?? 0) > statusAt)
+  ) {
+    next = {
+      ...next,
+      readingStatus: 'finished',
+      readingStatusUpdatedAt: Math.max(now, statusAt + 1),
+    };
     changes.haveRead = 1;
+    // Read since it was put on the list, and ReadEra took it off.
+    if (!doc.toRead && isInKLibList(next, 'toRead')) tags.remove.push(KLIB_LIST_TAGS.toRead);
   }
-  if (doc.review && !getKLibReview(next)) {
+  const review = getKLibReview(next);
+  if (
+    doc.review &&
+    (!next.klibReview || doc.review.updatedAt > next.klibReview.updatedAt) &&
+    (doc.review.rating !== review?.rating || doc.review.text !== review?.text)
+  ) {
     next = withKLibReview(next, doc.review, now);
     changes.reviews = 1;
   }
-  const series = parseReadEraSeries(doc.series);
-  if (series && !next.metadata?.series) {
-    next = {
-      ...next,
-      metadata: {
-        ...(next.metadata ?? { title: next.title, author: next.author, language: '' }),
-        series: series.name,
-        ...(series.index !== undefined ? { seriesIndex: series.index } : {}),
-      } as Book['metadata'],
-      metadataUpdatedAt: now,
-    };
-    changes.series = 1;
-  }
+  const details = applyReadEraDetails(next, doc, now);
+  next = details.book;
+  if (details.details) changes.details = 1;
+  if (details.series) changes.series = 1;
+  // A book is in one group. Its other collections, and one ReadEra had it in
+  // when KLib has it elsewhere, become tags.
+  const [collection] = collections;
   if (collection && !next.groupId) {
     next = {
       ...next,
@@ -310,13 +414,26 @@ export const applyReadEraToBook = (
     };
     changes.collections = 1;
   }
-  const ratio = doc.position?.ratio ?? 0;
-  if (!next.progress && !doc.haveRead && ratio > 0 && ratio < 1) {
-    const total = next.pageCount && next.pageCount > 0 ? next.pageCount : 100;
-    next = { ...next, progress: [Math.min(total, Math.max(1, Math.round(ratio * total))), total] };
+  const own = new Set([next.groupName, ...(next.tags ?? []).map((tag) => tag.trim())]);
+  const others = collections.filter((name) => !own.has(name));
+  if (others.length) {
+    tags.add.push(...others);
+    changes.collections = 1;
+  }
+  if (tags.add.length || tags.remove.length) {
+    next = applyBookTagEdits([next], [next.hash], tags, now)[0]!;
+  }
+  // Where the book opens is placed with the book open, and the percentage of a
+  // book already read in KLib changes with it (importReadEraNotesIntoBook).
+  const progress = readEraProgress(doc, next, next.progress);
+  if (
+    progress &&
+    (!next.progress || (!hasLocator(doc.position) && isFurtherRead(progress, next.progress)))
+  ) {
+    next = { ...next, progress };
     changes.progress = 1;
   }
-  if (next !== book) next = { ...next, updatedAt: now };
+  if (next !== book) next = { ...next, updatedAt: Math.max(now, book.updatedAt + 1) };
   return { book: next, changes };
 };
 
@@ -335,17 +452,49 @@ export interface ReadEraBookResult {
   unmatched: number;
   /** True when the book got ReadEra's reading position. */
   located: boolean;
+  /** How far the book is read, when its library row should say so too. */
+  progress?: PagePair;
   /** Dictionary sentences given their place in the book. */
   wordsPlaced?: number;
   /** Why the book was left as it was. */
   skipped?: 'done' | 'nothing';
 }
 
+/** Whether `next` is further into the book than `current`. */
+const isFurtherCfi = (next: string, current: string): boolean => {
+  try {
+    return CFI.compare(next, current) > 0;
+  } catch {
+    // A place KLib can't read is no place to keep.
+    return true;
+  }
+};
+
+/**
+ * Where ReadEra had the book, when that is further than KLib has it. A place
+ * taken in an earlier import is not taken again: the reader has been in the
+ * book since, and may have gone back in it.
+ */
+const furtherReadEraProgress = (
+  doc: ReadEraDoc,
+  book: Book,
+  config: BookConfig,
+): PagePair | undefined => {
+  if (!hasLocator(doc.position)) return undefined;
+  const taken = config.klibReadEraReadAt;
+  if (taken !== undefined && (doc.lastReadAt ?? 0) <= taken) return undefined;
+  const own = config.progress ?? book.progress;
+  const progress = readEraProgress(doc, book, own);
+  if (!progress) return undefined;
+  return !config.location || isFurtherRead(progress, own) ? progress : undefined;
+};
+
 /**
  * Open one book and place the quotes, notes, bookmarks and reading position
- * ReadEra kept for it. Notes the book already has from an earlier import are
- * not placed again, and a book with a reading position of its own keeps it.
- * `words` are the dictionary sentences in this book still without a place.
+ * ReadEra kept for it. Notes the book already has are not placed again unless
+ * they changed in ReadEra since, and a book read further in KLib keeps its
+ * place. `words` are the dictionary sentences in this book still without a
+ * place.
  */
 export const importReadEraNotesIntoBook = async (
   appService: Pick<
@@ -361,18 +510,23 @@ export const importReadEraNotesIntoBook = async (
     return { added: 0, unmatched: 0, located: false, skipped: 'nothing' };
   }
   const config = await appService.loadBookConfig(book, settings);
-  const known = new Set((config.booknotes ?? []).map((note) => note.id));
+  const known = new Map((config.booknotes ?? []).map((note) => [note.id, latestChangeAt(note)]));
   const fresh = (notes: ReadEraDoc['citations']) =>
-    notes.filter((note) => !known.has(`readera-${note.uri}`));
+    notes.filter((note) => note.updatedAt > (known.get(`readera-${note.uri}`) ?? -1));
   const pending: ReadEraDoc = {
     ...doc,
     citations: fresh(doc.citations),
     bookmarks: fresh(doc.bookmarks),
   };
-  const wantsLocation =
-    !config.location && (doc.position?.ratio ?? 0) > 0 && hasLocator(doc.position);
+  const wantsLocation = !!furtherReadEraProgress(doc, book, config);
   if (!noteCount(pending) && !wantsLocation && !words.length) {
-    return { added: 0, unmatched: 0, located: false, skipped: 'done' };
+    return {
+      added: 0,
+      unmatched: 0,
+      located: false,
+      ...(config.progress ? { progress: config.progress } : {}),
+      skipped: 'done',
+    };
   }
 
   const [content, nativeFilePath] = await Promise.all([
@@ -401,18 +555,23 @@ export const importReadEraNotesIntoBook = async (
       latest.booknotes ?? [],
       conversion.notes,
     );
-    const located = !!conversion.location && !latest.location && wantsLocation;
-    if (added + updated === 0 && !located) {
+    const place = withReadEraPlace(doc, book, latest, conversion.location);
+    if (added + updated === 0 && !place) {
       return { added: 0, unmatched: conversion.unmatched, located: false, wordsPlaced };
     }
     const next: BookConfig = {
-      ...latest,
+      ...(place ?? latest),
       booknotes: merged,
-      ...(located ? { location: conversion.location } : {}),
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), (latest.updatedAt ?? 0) + 1),
     };
     await appService.saveBookConfig(book, next, settings);
-    return { added: added + updated, unmatched: conversion.unmatched, located, wordsPlaced };
+    return {
+      added: added + updated,
+      unmatched: conversion.unmatched,
+      located: !!place,
+      ...(next.progress ? { progress: next.progress } : {}),
+      wordsPlaced,
+    };
   } finally {
     try {
       await (bookDoc as { destroy?: () => unknown } | null)?.destroy?.();
@@ -422,6 +581,29 @@ export const importReadEraNotesIntoBook = async (
     const closable = content.file as ClosableFile;
     if (typeof closable.close === 'function') await closable.close().catch(() => {});
   }
+};
+
+/**
+ * The book's config moved to where ReadEra had the book (`location`, worked out
+ * with the book open), or undefined when KLib's own place is kept.
+ */
+export const withReadEraPlace = <T extends BookConfig>(
+  doc: ReadEraDoc,
+  book: Book,
+  config: T,
+  location: string | undefined,
+): T | undefined => {
+  const progress = location ? furtherReadEraProgress(doc, book, config) : undefined;
+  if (!location || !progress) return undefined;
+  if (config.location && !isFurtherCfi(location, config.location)) return undefined;
+  // The KOReader pointer names the old place. It is made again from the CFI.
+  const { xpointer: _xpointer, ...rest } = config;
+  return {
+    ...(rest as T),
+    location,
+    progress,
+    klibReadEraReadAt: doc.lastReadAt ?? 0,
+  };
 };
 
 /**

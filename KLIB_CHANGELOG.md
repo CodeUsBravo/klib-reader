@@ -18,6 +18,130 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
+Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
+
+### Added
+
+- **KLib in Portuguese.** The 249 entries of KLib's own texts (menus, Find
+  Duplicates, Quotes, Folder Manager, ReadEra import, offline voices, messages)
+  that showed in English are translated, for Portugal and for Brazil. A new test
+  fails when a KLib text has no Portuguese.
+- **Find Duplicates lists hidden copies.** When a book was first copied into KLib
+  and later read from a folder, the copy stayed unseen, took up space, and KLib
+  went on opening it instead of the file in the folder. The window now shows both
+  files with their locations, says which one KLib opens, and can delete either
+  one. It also opens by itself when an import brings this about.
+
+### Faster
+
+- Find Duplicates reads each file once instead of twice: 5.8 s instead of 7.4 s
+  for 11,125 made-up books in the web version, and 16 s with 2,500 hidden copies
+  on top.
+
+### Changed
+
+- The Portuguese of Portugal was partly Brazilian in Readest. It now says
+  "ficheiro", "ecrã", "transferir", "guardar", "eliminar" and "definições"
+  throughout (about 340 texts).
+- The list of words you look up is called Dictionary everywhere. Buttons and
+  messages still said "Vocabulary" in English, and its page did in Portuguese.
+- **No Readest links left.** Android widgets, Android Auto and the web pages that
+  open the app send klibreader:// links. Widgets already on the home screen and
+  links saved from early builds (readest://) still open.
+- **KLib's icon in the last two places that had Readest's.** The read-aloud
+  notification on Android shows the Open Book K, and so does Discord when a book
+  has no cover online.
+- The remaining names that others can see say KLib Reader: the web pages for
+  shared books and highlights, the name KLib gives websites when it fetches an
+  article, temporary folders, and the names in Android's and Windows' own lists
+  of running parts. The help link for Linux opens KLib's README.
+- The keyboard shortcuts window no longer links to Readest's guide. The window
+  lists every shortcut itself, your own changes included.
+
+### Fixed
+
+- **ReadEra import left the reading place behind** (reported by the person). A
+  book finished in ReadEra but half read in KLib became Finished while its
+  progress and place stayed in the middle. The import now keeps whichever place
+  is further in the book, moves the percentage and the place together, and shows
+  finished books as fully read on the shelf.
+- The ReadEra import also skipped other things for a book KLib already had:
+  a title, author, description or series typed in ReadEra, a newer review,
+  notes changed since an earlier import, and further collections. "To read" is
+  taken off once a book is finished. Importing the same backup twice changes
+  nothing, and an old place is not brought back after reading on in KLib.
+- What the ReadEra import changed was not sent to Google Drive until the book was
+  opened. It now goes with the next sync.
+- **Restoring a KLib backup** could give a book the backup's row and the device's
+  place, or the other way round. Each kind of information is now joined on its
+  own, notes from both sides are kept, and the further place wins. One unreadable
+  file in a backup no longer stops the whole restore.
+- **Google Drive sync** could show one device's progress on the shelf and open the
+  book at another place. The shelf and the place now always change together, a
+  place that failed to download is tried again at the next sync, and Full Sync
+  repairs books that already differ.
+- Deleted audiobook bookmarks came back after a sync.
+- **Google Drive sync on Android could stop until the app was force-closed**
+  (reported on Android build 7). Sync requests had no time limit, so one cut off
+  when the app went to the background could wait forever and block every later
+  sync, "Sync now" included. A request that receives nothing for 30 seconds now
+  fails and is tried again on a new connection.
+- Turning a sync service off did not stop a sync that was running, so turning it
+  back on seemed to do nothing. It now stops at the next request, shows no error,
+  and syncs again when turned back on.
+- Portuguese menus called favorite books "Favoritas" (the word meant for voices)
+  and used the singular "Série" for the list of series.
+- "Select all" in the library was cut off in languages where it is longer.
+- The read-aloud notification icon was a full-colour picture. Android only uses
+  an icon's shape there, so it showed as a white blob.
+- On Windows and Linux, showing a book in Discord could fail when it had a very long
+  title or author with accents. Found while changing the picture.
+
+### Safety
+
+- Before one of two "identical" files is deleted they are compared in full, and
+  KLib's own copy only goes once the book opens the file that stays.
+
+### Checks (2026-12-23)
+
+- Sync: 9 new tests that all fail on the old code; 2,438 sync, library and settings
+  tests pass. Not yet on a phone.
+- Find Duplicates: 11 new tests, most with the real import code; 20,249 unit tests
+  pass, 0 fail (37 skipped); both choices tried in the web version at phone and PC size with a
+  stand-in for device files. Not yet on a phone or in the Windows app.
+- Portuguese and names: 20,190 of 20,191 unit tests pass (37 skipped). The other
+  one, in the reading statistics, failed in the full run and passed twice alone;
+  those files did not change. The 135 library layout tests, type check and format are clean.
+- The library, settings and reader were walked through in Portuguese at phone and
+  PC size in the web version: no English text left on those screens. Not yet on a
+  phone or in the Windows app.
+- ReadEra, backup and place in the book:
+  - 6 new sync tests that all fail on the old code; new tests for the import and the
+    restore. All 20,279 unit tests on everything then on the PC: 20,241 passed, 37 skipped, 1 (BookStatsPage) timed out in the full run and passed alone.
+  - In the web version, with the person's own ReadEra backup and test books: a book
+    at 40% in KLib became Finished with a full bar and opened at its last page. The
+    same after a KLib backup and restore into an empty profile where the book was at 40%.
+  - Not yet on a phone, in the Windows app, or between two devices on the real Drive.
+- Readest names, links and icons: every picture in the app was looked at. New tests
+  check that old and new links both open, that the Android code makes no readest://
+  link and that the notification icon has no colour. 20,197 unit tests pass, 0 fail
+  (37 skipped); the Windows and Linux code compiles. The Android code first compiles in the
+  next build, and widgets, Android Auto and the notification still need a phone.
+
+---
+
+## Android build 8 and Desktop build 4 (0.12.26), 2026-12-23
+
+Commits `fb17bda` "KLib: faster with 10,000 books, KLib Reader names throughout,
+Drive folder rename, duplicate and quality fixes" and `6080c78` "KLib: Clear Cache
+keeps the older copies of a book". Runs
+[51386556766](https://github.com/CodeUsBravo/klib-reader/actions/runs/51386556766)
+(Android) and
+[51386525472](https://github.com/CodeUsBravo/klib-reader/actions/runs/51386525472)
+(desktop): both built without errors (Android 15:50 to 16:08, desktop 15:50 to
+16:15). Downloads: `klib-android-0.12.26-8` (APK) and `klib-desktop-0.12.26-4`
+(Windows setup, .deb, .rpm, AppImage).
+
 ### Added
 
 - **Find Duplicates** shows the full name and folder of each file, says which one
@@ -25,6 +149,32 @@ are only listed when KLib pulls them in.
   after an import that brings in a second file of a book you have.
 - Deleting one of two files keeps your reading place and notes with the one that
   stays.
+
+### Faster with 10,000 books in thousands of folders
+
+Measured on 10,000 made-up books in 13,050 folders at phone size with the
+processor slowed 4 times (web version in Chromium; not yet on a phone or in the
+Windows app). "Before" is commit `f94b88c`, run the same day.
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Opening the "Books" folder | 2.7 s | 1.7 to 1.8 s |
+| Opening an author's folder | 1.4 to 1.5 s | 1.1 s |
+| Importing 12 books | 15 s | 13 to 14 s |
+| Longest freeze while turning 60 pages | 1.1 s | 0.13 s |
+| First books shown in Quotes | 98 s | 2 to 3 s |
+| Deleting a folder of 941 books | over 2 min (stopped before it ended) | 20 s |
+
+- Reading saves the library less often when it is large, and always when the app
+  goes to the background. Each save used to stop the page for a second.
+- Quotes shows the books read so far while it reads the rest. Reading all 10,000
+  still takes over 100 seconds in the web version.
+- Folder rows are measured after they are drawn, the shelf is sorted again only
+  when the sort settings change, and the side menu is built only on wide screens.
+- Not faster: start of the app, search, going back to "Books" and very fast
+  scrolling. Fine already: Folder Manager and planning a Drive sync. A first
+  Drive sync makes about 4 requests per book, so it will be long at this size;
+  not timed.
 
 ### Changed
 
@@ -45,9 +195,13 @@ are only listed when KLib pulls them in.
   Hungarian, Slovenian, Swedish and Uzbek texts that add an ending to the name.
 - The Linux package describes itself as "Read and organize your books, comics
   and audiobooks", maintained by KLib Reader. It still carried Readest's text.
+- The README describes KLib Reader, with its own screenshots.
 
 ### Errors found and fixed
 
+- Clear Cache could delete the older file of a book that KLib keeps so you can
+  choose in Find Duplicates, because it took the file for a leftover. Found after
+  `fb17bda`, fixed in `6080c78`, so no build has this error.
 - Two different files of the same book showed as one entry or two after a
   restart, by chance (4 of 8 tries). Now one entry in 8 of 8 tries, with both
   files kept. In every build so far.
@@ -55,6 +209,10 @@ are only listed when KLib pulls them in.
   without asking. In every build so far.
 - Importing the older of two files again made KLib forget where the newer one is.
   In every build so far.
+- With thousands of folders, opening one folder could show another folder's books:
+  the two had the same internal id. It happened with two of the 13,050 test
+  folders. A folder whose id is already taken now gets a longer one; all others
+  keep theirs. In every build so far.
 - Find Duplicates could list a Word or RTF original as another version of its book
   and delete it. In Android build 7 and Desktop build 3.
 - On Linux, KLib could not start while Readest was running: both used the same ID,
@@ -73,7 +231,8 @@ are only listed when KLib pulls them in.
 - The credit to Readest in About, the README and the source code: the AGPL-3.0
   licence asks for it.
 - The folder "Readest" inside KLib's own data folder on each device, or in the
-  place you chose with Change Data Location. It holds the whole library; renaming it needs a try on a real phone first.
+  place you chose with Change Data Location. It holds the whole library; renaming
+  it needs a try on a real phone first.
 - An Anki note type "Readest Vocabulary" that is already in AnkiDroid: apps can't
   rename one. You can, in AnkiDroid under Manage note types; KLib then finds it if
   you call it "KLib Reader Vocabulary".
@@ -83,22 +242,32 @@ are only listed when KLib pulls them in.
 - Readest's name for its own files when you import them, old readest:// links, and
   names inside the code that nobody sees and that Readest's updates rely on.
 
+### Known issues
+
+- Google Drive sync on Android (reported 2026-12-23 on build 7): after closing the
+  app during a sync, the next one sometimes does nothing, and turning Drive off
+  and on again can stop it completely. Force-closing the app helps. Fixed in
+  Unreleased.
+
 ### Checks
 
-- All 20,166 automated tests that ran pass (37 are skipped by design). One failed
-  in the full run because the test machine was busy compiling, and passed when run
-  alone.
-- Layout tests in a real browser: 2,152 of 2,160 pass and 1 is skipped. The other
-  7 (Word Lens, footnote popup) are the ones that fail on this test machine with
-  Readest's own code too.
+- All 20,220 automated tests that ran pass on the complete set of changes (37 are
+  skipped by design). Types and lint are clean.
+- Layout tests in a real browser: 2,153 of 2,161 pass and 1 is skipped, on the
+  complete set. The other 7 (Word Lens, footnote popup) are the ones that fail on
+  this test machine with Readest's own code too.
 - The Drive folder rename was tested with Readest's and KLib's sync code against a
   simulated Google Drive, with an updated phone and a PC on the old build, and in
   the app against a test server. It has not yet run against the real Google Drive.
 - The Windows/Linux program compiles on Linux and its own tests for the changed
-  parts pass (50 of 50). The Android code and the Windows-only code are compiled
-  for the first time in the next build.
+  parts pass (50 of 50). The Android code and the Windows-only code were compiled
+  for the first time in these builds, without errors.
+- Build logs read: Android has the same compiler warnings as build 7, the desktop
+  log only the notices known from earlier builds. Nothing new in either. The
+  Windows program and the Linux package carry the KLib Reader name.
 - Not tried yet: deleting real files with Find Duplicates on a phone or in the
-  Windows app.
+  Windows app, and the speed work on a phone, in the Windows app or with a real
+  library of 10,000 books.
 
 ---
 

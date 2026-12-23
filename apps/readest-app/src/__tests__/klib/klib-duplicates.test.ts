@@ -163,6 +163,10 @@ const readerFor = (
     async getBookFileSize(b) {
       return fs.files.get(b.filePath || ownFile(b))?.length ?? null;
     },
+    findOwnCopies: async (books) =>
+      new Map(
+        books.flatMap((b) => (fs.files.has(ownFile(b)) ? [[b.hash, `${b.hash}/book.epub`]] : [])),
+      ),
     async loadNotes(b) {
       return Array.from(
         { length: notes[b.hash] ?? 0 },
@@ -194,6 +198,19 @@ describe('KLib duplicates: finding the files', () => {
     const twins = { ...group!, copies: group!.copies.filter((c) => !c.extra || c.identical) };
     expect(matchesKLibFilter(twins, 'title')).toBe(false);
     expect(extraKLibCopies([group!], 'identical')).toEqual([`${dune.hash}|/b/copy.epub`]);
+  });
+
+  it("says KLib's own copy is the book's file when the one in the folder is gone", async () => {
+    const pdf = book('Dune', 'Herbert', { filePath: '/b/dune.pdf', format: 'PDF' });
+    const gone = book('Dune', 'Herbert', { filePath: '/b/dune.epub' });
+    const fs = memoryFs(['/b/dune.pdf', ownFile(gone)]);
+    const reader = readerFor(fs);
+    reader.getBookFileSize = async () => 10;
+    const [group] = await findKLibDuplicates([pdf, gone], reader);
+    expect(group!.copies.map((c) => [c.path, c.own])).toEqual([
+      ['/b/dune.pdf', false],
+      [null, true],
+    ]);
   });
 
   it('never takes one file for two: other spellings, tracks, or a file another book reads', async () => {

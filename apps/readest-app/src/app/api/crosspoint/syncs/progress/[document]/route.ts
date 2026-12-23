@@ -30,7 +30,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ docu
     document,
     progress: data.xpointer,
     percentage: progress ? progress[0] / progress[1] : 0,
-    device: 'Readest',
+    device: 'KLib Reader',
     device_id: 'readest',
     timestamp: Math.floor(Date.parse(data.updated_at) / 1000),
   });

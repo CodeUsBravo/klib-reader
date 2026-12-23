@@ -16,8 +16,8 @@ describe('share links with no KLib web version', () => {
     expect(parseShareDeepLink('http://example.com/s/aBcDeFgHiJkLmNoPqRsTuV')).toBeNull();
   });
 
-  it('still reads app share links', () => {
-    expect(parseShareDeepLink('readest://share/aBcDeFgHiJkLmNoPqRsTuV')).toEqual({
+  it.each(['klibreader', 'readest'])('reads %s:// share links', (scheme) => {
+    expect(parseShareDeepLink(`${scheme}://share/aBcDeFgHiJkLmNoPqRsTuV`)).toEqual({
       token: 'aBcDeFgHiJkLmNoPqRsTuV',
     });
   });

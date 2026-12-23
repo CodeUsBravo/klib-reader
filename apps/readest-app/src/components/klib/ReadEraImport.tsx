@@ -113,12 +113,19 @@ export const ReadEraImportSummaryDialog = () => {
                 })}
               </p>
               <ul className='divide-base-200 divide-y'>
-                <Row label={_('Favorites')} value={summary.library.favorites} />
+                <Row
+                  label={_('Favorites', { context: 'books' })}
+                  value={summary.library.favorites}
+                />
                 <Row label={_('To read')} value={summary.library.toRead} />
                 <Row label={_('Have read')} value={summary.library.haveRead} />
                 <Row label={_('Reading progress')} value={summary.library.progress} />
                 <Row label={_('Collections')} value={summary.library.collections} />
-                <Row label={_('Series')} value={summary.library.series} />
+                <Row
+                  label={_('Titles, authors and descriptions')}
+                  value={summary.library.details}
+                />
+                <Row label={_('Series', { context: 'list' })} value={summary.library.series} />
                 <Row label={_('Reviews')} value={summary.library.reviews} />
                 <Row label={_('Quotes, notes and bookmarks')} value={summary.notesAdded} />
                 <Row label={_('Reading positions')} value={summary.positions} />

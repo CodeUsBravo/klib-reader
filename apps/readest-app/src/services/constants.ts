@@ -55,7 +55,7 @@ import {
 } from './handwriting/model';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
 import { DEFAULT_PARAGRAPH_GAP_SEC, DEFAULT_SENTENCE_GAP_SEC } from './tts/gap';
-import { KLIB_WEB_URL } from '@/klib';
+import { KLIB_SOURCE_URL, KLIB_WEB_URL } from '@/klib';
 
 export const DATA_SUBDIR = 'Readest';
 export const LOCAL_BOOKS_SUBDIR = `${DATA_SUBDIR}/Books`;
@@ -1060,7 +1060,7 @@ export const CJK_FONTS_PATTENS = new RegExp(
 
 export const BOOK_IDS_SEPARATOR = '+';
 
-export const DOWNLOAD_READEST_URL = 'https://readest.com?utm_source=readest_web';
+export const DOWNLOAD_READEST_URL = KLIB_SOURCE_URL;
 
 // KLib Reader: KLib's own web address ('' = this same site), never Readest's.
 export const READEST_WEB_BASE_URL = KLIB_WEB_URL;

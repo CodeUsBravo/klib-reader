@@ -140,6 +140,18 @@ describe('useClipUrlIngress deep-link routing', () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
+  it.each(['klibreader', 'readest'])('clips the article inside a %s:// link', async (scheme) => {
+    renderHook(() => useClipUrlIngress());
+    await eventDispatcher.dispatch('app-incoming-url', {
+      urls: [`${scheme}://clip?url=${encodeURIComponent('https://example.com/a')}`],
+    });
+    await Promise.resolve();
+    expect(invokeMock).toHaveBeenCalledWith(
+      'clip_url',
+      expect.objectContaining({ url: 'https://example.com/a' }),
+    );
+  });
+
   it('still clips ordinary article URLs', async () => {
     renderHook(() => useClipUrlIngress());
     await eventDispatcher.dispatch('app-incoming-url', {

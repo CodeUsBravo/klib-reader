@@ -139,7 +139,7 @@ describe('CarPlay Read Aloud takeover on iOS', () => {
     render(<CarMediaLibraryBridge />);
     await waitFor(() =>
       expect(dispatch).toHaveBeenCalledWith('app-incoming-url', {
-        urls: ['readest://book/book?autoplay=tts'],
+        urls: ['klibreader://book/book?autoplay=tts'],
       }),
     );
     expect(initViewState).toHaveBeenCalledTimes(1);
@@ -206,7 +206,7 @@ describe('CarPlay Read Aloud takeover on iOS', () => {
     act(() => useAppLockStore.setState({ isUnlocked: true }));
     await waitFor(() =>
       expect(dispatch).toHaveBeenCalledWith('app-incoming-url', {
-        urls: ['readest://book/book?autoplay=tts'],
+        urls: ['klibreader://book/book?autoplay=tts'],
       }),
     );
   });

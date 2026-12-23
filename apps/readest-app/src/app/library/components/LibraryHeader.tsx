@@ -428,15 +428,10 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           )}
         </div>
         {isSelectMode ? (
-          <div
-            className={clsx(
-              'flex h-full items-center',
-              'w-max-[72px] w-min-[72px] sm:w-max-[80px] sm:w-min-[80px]',
-            )}
-          >
+          <div className='flex h-full shrink-0 items-center'>
             <button
               onClick={isSelectAll ? onDeselectAll : onSelectAll}
-              className='btn btn-ghost text-base-content/85 h-8 min-h-8 w-[72px] p-0 sm:w-[80px]'
+              className='btn btn-ghost text-base-content/85 h-8 min-h-8 min-w-[72px] max-w-36 px-1 py-0 sm:min-w-[80px]'
               aria-label={isSelectAll ? _('Deselect') : _('Select All')}
             >
               <span className='font-sans text-base font-normal sm:text-sm whitespace-nowrap truncate'>

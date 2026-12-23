@@ -702,7 +702,7 @@ describe('KOSync progress', () => {
       document: DOC,
       progress: XPOINTER,
       percentage: 0.25,
-      device: 'Readest',
+      device: 'KLib Reader',
       device_id: 'readest',
       timestamp: 1790812800,
     });
