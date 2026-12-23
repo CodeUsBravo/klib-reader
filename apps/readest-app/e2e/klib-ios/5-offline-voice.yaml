@@ -22,7 +22,7 @@ appId: io.github.codeusbravo.klibreader
     text: 'Download'
     index: 0
 - extendedWaitUntil:
-    visible: '.*Downloaded.*'
+    visible: '.*Downloaded ·.*'
     timeout: 240000
 - takeScreenshot: 2-downloaded
 - launchApp:
@@ -35,12 +35,5 @@ appId: io.github.codeusbravo.klibreader
     notVisible: 'Open main menu'
     timeout: 20000
 - waitForAnimationToEnd
-- tapOn:
-    point: '50%,50%'
-- extendedWaitUntil:
-    visible: 'Speak'
-    timeout: 10000
-- tapOn: 'Speak'
-- waitForAnimationToEnd:
-    timeout: 20000
-- takeScreenshot: 3-reading-aloud
+- runFlow: parts-read-aloud.yaml
+- assertVisible: '.*(Jasper|Bella|Bruno|Luna|Hugo|Rosie|Leo).*'

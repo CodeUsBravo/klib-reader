@@ -1,13 +1,4 @@
-# Read aloud with the iPhone's own voices, in the book the first flow opened.
+# Read aloud with the voice KLib picks by itself, in the book the first flow opened.
 appId: io.github.codeusbravo.klibreader
 ---
-- tapOn:
-    point: '50%,50%'
-- extendedWaitUntil:
-    visible: 'Speak'
-    timeout: 10000
-- takeScreenshot: 1-toolbar
-- tapOn: 'Speak'
-- waitForAnimationToEnd:
-    timeout: 8000
-- takeScreenshot: 2-reading-aloud
+- runFlow: parts-read-aloud.yaml

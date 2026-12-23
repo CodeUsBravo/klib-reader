@@ -25,7 +25,7 @@ device=$(xcrun simctl list devices available -j | node -e '
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b > /dev/null
 
-xcrun simctl spawn "$device" log stream --level debug \
+xcrun simctl spawn "$device" log stream --level info \
   --predicate 'process == "KLib Reader"' > "$out/app.log" 2>&1 &
 log=$!
 trap 'kill $log 2>/dev/null || true' EXIT

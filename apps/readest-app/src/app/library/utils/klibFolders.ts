@@ -59,6 +59,14 @@ export const folderDisplayName = (folder: string): string => {
   return normalized.slice(normalized.lastIndexOf('/') + 1) || normalized;
 };
 
+/** A folder's or file's address as shown. Inside KLib's own folder it starts at that folder. */
+export const folderPathLabel = (path: string): string => {
+  const normalized = normalizeFolder(path);
+  return ownFolder && (normalized === ownFolder || normalized.startsWith(`${ownFolder}/`))
+    ? `KLib Reader${normalized.slice(ownFolder.length)}`
+    : path;
+};
+
 export const klibFolderGroupId = (folder: string): string =>
   groupFingerprint(`folder:${normalizeFolder(folder)}`);
 

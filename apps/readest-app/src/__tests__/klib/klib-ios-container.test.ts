@@ -8,7 +8,11 @@ import {
   moveKLibPath,
   moveKLibSettings,
 } from '@/services/klib/iosContainer';
-import { folderDisplayName, setKLibOwnFolder } from '@/app/library/utils/klibFolders';
+import {
+  folderDisplayName,
+  folderPathLabel,
+  setKLibOwnFolder,
+} from '@/app/library/utils/klibFolders';
 import type { Book } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 
@@ -101,8 +105,14 @@ describe('KLib Reader folder on iPhone', () => {
     setKLibOwnFolder(documents(WEEK1!));
     expect(folderDisplayName(documents(WEEK1!))).toBe('KLib Reader');
     expect(folderDisplayName(`${documents(WEEK1!)}/Sagas`)).toBe('Sagas');
+    expect(folderPathLabel(documents(WEEK1!))).toBe('KLib Reader');
+    expect(folderPathLabel(`${documents(WEEK1!)}/Sagas/Edda.epub`)).toBe(
+      'KLib Reader/Sagas/Edda.epub',
+    );
+    expect(folderPathLabel(documents(OTHER_APP!))).toBe(documents(OTHER_APP!));
     setKLibOwnFolder(null);
     expect(folderDisplayName(documents(WEEK1!))).toBe('Documents');
+    expect(folderPathLabel('C:\\Books\\Sagas')).toBe('C:\\Books\\Sagas');
   });
 });
 

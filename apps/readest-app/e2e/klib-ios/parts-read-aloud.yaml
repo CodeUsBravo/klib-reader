@@ -1,0 +1,42 @@
+# Shared by the read-aloud checks: from an open book to a page being read aloud.
+# The book opens on its cover, where a tap shows the picture, so go on to the
+# text first. The two pictures show whether the marked sentence moves on.
+appId: io.github.codeusbravo.klibreader
+---
+- repeat:
+    times: 12
+    while:
+      notVisible: '.*Alice was beginning.*'
+    commands:
+      - swipe:
+          start: '85%,60%'
+          end: '15%,60%'
+      - waitForAnimationToEnd:
+          timeout: 3000
+- takeScreenshot: text
+- tapOn:
+    point: '50%,50%'
+- extendedWaitUntil:
+    visible: 'Speak'
+    timeout: 10000
+- takeScreenshot: toolbar
+- tapOn: 'Speak'
+- extendedWaitUntil:
+    visible: 'Pause'
+    timeout: 60000
+- extendedWaitUntil:
+    label: Listen for 15 seconds
+    visible: 'a text that never comes'
+    timeout: 15000
+    optional: true
+- takeScreenshot: reading-1
+- extendedWaitUntil:
+    label: Listen for 15 more seconds
+    visible: 'a text that never comes'
+    timeout: 15000
+    optional: true
+- takeScreenshot: reading-2
+- assertVisible: 'Pause'
+- tapOn: 'Open Read Aloud player'
+- waitForAnimationToEnd
+- takeScreenshot: player

@@ -35,7 +35,7 @@ jobs:
   iphone:
     # The machines with the iOS 27 SDK, which Readest builds with. macos-26 has
     # the iOS 26 one: the app is the same, without what only iOS 27 offers.
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 180
     outputs: &started
       started: ${{ steps.start.outputs.started }}
@@ -207,7 +207,7 @@ jobs:
     # Only when GitHub had no Mac for the try before; a build that failed stays failed.
     if: ${{ !cancelled() && needs.iphone.result != 'skipped' && needs.iphone.outputs.started != 'yes' }}
     needs: iphone
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 180
     outputs: *started
     steps: *build
@@ -216,7 +216,7 @@ jobs:
     # Only when GitHub had no Mac for the try before; a build that failed stays failed.
     if: ${{ !cancelled() && needs.iphone-try-2.result != 'skipped' && needs.iphone-try-2.outputs.started != 'yes' }}
     needs: iphone-try-2
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 180
     outputs: *started
     steps: *build
@@ -225,27 +225,7 @@ jobs:
     # Only when GitHub had no Mac for the try before; a build that failed stays failed.
     if: ${{ !cancelled() && needs.iphone-try-3.result != 'skipped' && needs.iphone-try-3.outputs.started != 'yes' }}
     needs: iphone-try-3
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 180
     outputs: *started
     steps: *build
-
-  # Temporary: the pictures of an earlier run, in the log.
-  look:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download 51438464802 -R "$GITHUB_REPOSITORY" -n klib-iphone-simulator -D sim
-          cd sim; find . -type f | sort | xargs ls -la
-          sudo apt-get install -y -qq imagemagick > /dev/null 2>&1 || true
-          find . -name '*.png' | sort | while read -r png; do
-            convert "$png" -resize 900x900 -quality 45 "$RUNNER_TEMP/shot.jpg"
-            echo "@@BEGIN $png"; base64 -w 200 "$RUNNER_TEMP/shot.jpg"; echo "@@END"
-          done
-          echo "@@BEGIN app.log.gz"
-          grep -vE 'CoreAnalytics|CFNetwork|boringssl|libnetwork' app.log | tail -20000 | cut -c1-400 | gzip -9 | base64 -w 200
-          echo "@@END"
