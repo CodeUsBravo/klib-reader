@@ -28,8 +28,13 @@ import {
   type FileSyncBackendKind,
 } from '@/services/sync/file/providerRegistry';
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
-import { FileSyncEngine, type SyncLibraryResult } from '@/services/sync/file/engine';
+import {
+  FileSyncEngine,
+  type SyncLibraryOptions,
+  type SyncLibraryResult,
+} from '@/services/sync/file/engine';
 import { downloadFont, syncFonts } from '@/services/sync/file/fonts';
+import { oldSyncFolder, syncOldFolder } from '@/services/klib/syncFolder';
 
 /**
  * Whether a backend's transport can work at all right now. Web Google Drive
@@ -72,11 +77,14 @@ const buildEngine = async (
   envConfig: EnvConfigType,
   kind: FileSyncBackendKind,
   parentTransferId?: string,
+  /** KLib Reader: the "Readest" folder of older builds (services/klib/syncFolder.ts). */
+  fromOldFolder = false,
 ): Promise<FileSyncEngine | null> => {
   if (!canBackendRun(kind)) return null;
   const settings = useSettingsStore.getState().settings;
   const appService = await envConfig.getAppService();
-  const fileProvider = await createFileSyncProvider(kind, settings, parentTransferId);
+  const provider = await createFileSyncProvider(kind, settings, parentTransferId);
+  const fileProvider = provider && fromOldFolder ? oldSyncFolder(provider) : provider;
   if (!fileProvider) return null;
   const store = createAppLocalStore({ appService, settings, envConfig });
   return new FileSyncEngine(fileProvider, store);
@@ -129,7 +137,7 @@ const syncOneBackend = async (
   }
 
   const strategy = ps?.strategy === 'prompt' ? 'silent' : (ps?.strategy ?? 'silent');
-  const result = await engine.syncLibrary(useLibraryStore.getState().library, {
+  const options: SyncLibraryOptions = {
     strategy,
     syncBooks: ps?.syncBooks ?? false,
     fullSync: false,
@@ -144,7 +152,19 @@ const syncOneBackend = async (
           _('{{action}} {{n}} / {{total}}', { action: label, n: index + 1, total }),
         );
     },
-  });
+  };
+  // KLib Reader: what devices on an older build sync comes in first.
+  try {
+    const settings = useSettingsStore.getState().settings;
+    const provider = await createFileSyncProvider(kind, settings);
+    if (provider) {
+      const store = createAppLocalStore({ appService, settings, envConfig });
+      await syncOldFolder(provider, kind, store, options);
+    }
+  } catch (e) {
+    console.warn('[cloudSync] sync with the old folder failed', kind, e);
+  }
+  const result = await engine.syncLibrary(useLibraryStore.getState().library, options);
 
   recordLibraryPass(kind, result);
   // Custom fonts ride the same pass (#7793); a font failure is not a library one.
@@ -289,7 +309,11 @@ export const runFileBookDownload = async (
     try {
       const engine = await buildEngine(envConfig, kind, parentTransferId);
       if (!engine) continue;
-      if (!(await engine.downloadBookFile(book, onProgress))) continue;
+      if (!(await engine.downloadBookFile(book, onProgress))) {
+        // KLib Reader: a device on an older build may have uploaded it.
+        const old = await buildEngine(envConfig, kind, parentTransferId, true);
+        if (!old || !(await old.downloadBookFile(book, onProgress))) continue;
+      }
       recordFlow({ ...bookFile(kind, 'pull'), bookTitle: book.title });
       book.downloadedAt = Date.now();
       if (!book.coverDownloadedAt) book.coverDownloadedAt = Date.now();

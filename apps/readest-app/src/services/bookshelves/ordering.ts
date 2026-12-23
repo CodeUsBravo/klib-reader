@@ -1,6 +1,6 @@
 import type { Book, BooksGroup } from '@/types/book';
 import { setBookGroup } from '@/utils/book';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 
 export const bookshelfItemId = (item: Book | BooksGroup) =>
   'hash' in item ? `b:${item.hash}` : `g:${item.id}`;
@@ -37,8 +37,8 @@ export const renameBookshelfGroupOrder = (
     groupNames
       .filter((name) => name === oldName || name.startsWith(`${oldName}/`))
       .map((name) => [
-        `g:${md5Fingerprint(name)}`,
-        `g:${md5Fingerprint(newName + name.slice(oldName.length))}`,
+        `g:${groupFingerprint(name)}`,
+        `g:${groupFingerprint(newName + name.slice(oldName.length))}`,
       ]),
   );
   const renamed: Record<string, string[]> = {};
@@ -121,7 +121,7 @@ export const groupDroppedBook = (
       index++;
     name = `${base} ${index}`;
   }
-  const id = md5Fingerprint(name);
+  const id = groupFingerprint(name);
   const books = ('books' in target ? [source] : [target, source]).map((book) => {
     const next = { ...book };
     setBookGroup(next, id, name);
@@ -143,7 +143,7 @@ export const moveBookshelfItemToParent = (
     const original = library.find((book) => book.hash === item.hash && !book.deletedAt);
     if (!original) return null;
     const book = { ...original };
-    setBookGroup(book, parent ? md5Fingerprint(parent) : undefined, parent || undefined);
+    setBookGroup(book, parent ? groupFingerprint(parent) : undefined, parent || undefined);
     return { books: [book], parent, itemId: bookshelfItemId(book) };
   }
   if (!item.name.startsWith(`${currentGroup}/`)) return null;
@@ -167,13 +167,13 @@ export const moveBookshelfItemToParent = (
     .map((original) => {
       const book = { ...original };
       const path = name + original.groupName!.slice(item.name.length);
-      setBookGroup(book, md5Fingerprint(path), path);
+      setBookGroup(book, groupFingerprint(path), path);
       return book;
     });
   return {
     books,
     parent,
-    itemId: `g:${md5Fingerprint(name)}`,
+    itemId: `g:${groupFingerprint(name)}`,
     oldGroupName: item.name,
     newGroupName: name,
   };

@@ -175,7 +175,8 @@ export const getCachedGroups = (): BookNotesGroup[] | null => lastResult;
 
 /**
  * Reads every book's notes, `concurrency` books at a time. `onProgress`
- * reports how many books are done; `signal` stops the load early.
+ * reports how many books are done, with the groups found so far (not sorted);
+ * `signal` stops the load early.
  */
 export const loadAllNotes = async (
   books: Book[],
@@ -185,7 +186,7 @@ export const loadAllNotes = async (
     signal,
     concurrency = 8,
   }: {
-    onProgress?: (done: number, total: number) => void;
+    onProgress?: (done: number, total: number, found: BookNotesGroup[]) => void;
     signal?: AbortSignal;
     concurrency?: number;
   } = {},
@@ -203,7 +204,7 @@ export const loadAllNotes = async (
         // A book whose config can't be read has no notes to show.
       }
       done++;
-      onProgress?.(done, total);
+      onProgress?.(done, total, groups);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, work));

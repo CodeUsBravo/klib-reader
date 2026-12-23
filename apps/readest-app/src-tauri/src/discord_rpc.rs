@@ -119,7 +119,10 @@ pub async fn update_book_presence(
 
     activity_builder = activity_builder.assets(assets_builder);
 
-    let button = activity::Button::new("Read on Readest", "https://web.readest.com");
+    let button = activity::Button::new(
+        "About KLib Reader",
+        "https://github.com/CodeUsBravo/klib-reader",
+    );
     activity_builder = activity_builder.buttons(vec![button]);
 
     if let Some(ref mut discord_client) = client.client {

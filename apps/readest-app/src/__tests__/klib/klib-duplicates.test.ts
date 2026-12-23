@@ -3,7 +3,9 @@ import type { Book, BookNote } from '@/types/book';
 import {
   extraKLibCopies,
   findKLibDuplicates,
+  findNewKLibCopies,
   groupKLibSameBooks,
+  knownKLibFiles,
   klibPathKey,
   matchesKLibFilter,
   planKLibRemoval,
@@ -141,6 +143,9 @@ describe('KLib duplicates: the same title and author', () => {
 
 // --- Files ------------------------------------------------------------------
 
+/** Where KLib keeps its own file of a book, in these tests. */
+const ownFile = (b: Book) => `/klib/${b.hash}/book.epub`;
+
 const readerFor = (
   fs: MemoryFs,
   notes: Record<string, number> = {},
@@ -148,14 +153,15 @@ const readerFor = (
   const opened: string[] = [];
   return {
     opened,
-    async openFile(path) {
+    async openFile(path, own) {
       opened.push(path);
-      const content = fs.files.get(path);
+      const content = fs.files.get(own ? `/klib/${path}` : path);
       if (content === undefined) throw new Error(`No ${path}`);
       return new File([content], path);
     },
+    openBook: async (b) => new File([fs.files.get(ownFile(b))!], b.title),
     async getBookFileSize(b) {
-      return b.filePath ? (fs.files.get(b.filePath)?.length ?? null) : null;
+      return fs.files.get(b.filePath || ownFile(b))?.length ?? null;
     },
     async loadNotes(b) {
       return Array.from(
@@ -183,7 +189,10 @@ describe('KLib duplicates: finding the files', () => {
     ]);
     expect(group!.bestId).toBe(dune.hash);
     expect(matchesKLibFilter(group!, 'identical')).toBe(true);
-    expect(matchesKLibFilter(group!, 'title')).toBe(false);
+    // The other version is the same title and author in another file.
+    expect(matchesKLibFilter(group!, 'title')).toBe(true);
+    const twins = { ...group!, copies: group!.copies.filter((c) => !c.extra || c.identical) };
+    expect(matchesKLibFilter(twins, 'title')).toBe(false);
     expect(extraKLibCopies([group!], 'identical')).toEqual([`${dune.hash}|/b/copy.epub`]);
   });
 
@@ -245,6 +254,72 @@ describe('KLib duplicates: finding the files', () => {
   });
 });
 
+describe('KLib duplicates: after an import', () => {
+  const added = async (before: Book[], after: Book[], paths: string[]) => {
+    const reader = readerFor(memoryFs(paths));
+    const groups = await findNewKLibCopies(after, knownKLibFiles(before, true), reader, {
+      ignoreCase: true,
+    });
+    return { titles: groups.map((group) => group.copies[0]!.book.title), opened: reader.opened };
+  };
+  const dune = book('Dune', 'Herbert', { filePath: '/b/dune.epub' });
+  const second = '/new/Dune.epub';
+
+  it('finds the second file, whether it took the entry over or got its own', async () => {
+    const taken = { ...dune, filePath: second, altFilePaths: ['/b/dune.epub'] };
+    const own = book('Dune', 'Herbert', { filePath: second });
+    const paths = ['/b/dune.epub', second];
+    expect((await added([dune], [taken], paths)).titles).toEqual(['Dune']);
+    expect((await added([dune], [dune, own], paths)).titles).toEqual(['Dune']);
+  });
+
+  it('finds two files of a book that came in together', async () => {
+    const own = book('Dune', 'Herbert', { filePath: second });
+    expect((await added([], [dune, own], ['/b/dune.epub', second])).titles).toEqual(['Dune']);
+  });
+
+  it('says nothing of a file that only moved', async () => {
+    const moved = { ...dune, filePath: second, altFilePaths: ['/b/dune.epub'] };
+    expect((await added([dune], [moved], [second])).titles).toEqual([]);
+  });
+
+  it('says nothing of another format, or of a match it is not sure of', async () => {
+    const pdf = book('Dune', 'Herbert', { format: 'PDF', filePath: '/new/dune.pdf' });
+    const sub = book('Dune: The Novel', 'Herbert', { filePath: '/new/novel.epub' });
+    expect((await added([dune], [dune, pdf], ['/b/dune.epub', '/new/dune.pdf'])).titles).toEqual(
+      [],
+    );
+    expect((await added([dune], [dune, sub], ['/b/dune.epub', '/new/novel.epub'])).titles).toEqual(
+      [],
+    );
+  });
+
+  it("finds a second file KLib copied itself, and says nothing once it's known", async () => {
+    const own = book('Dune', 'Herbert');
+    const second = book('Dune', 'Herbert');
+    const kept = `${own.hash}/book.epub`;
+    const paths = [ownFile(own), ownFile(second), '/b/dune.epub'];
+    // The newer copy took the entry over and the older one was kept.
+    const taken = { ...second, klibKeptCopies: [kept] };
+    expect((await added([own], [taken], paths)).titles).toEqual(['Dune']);
+    expect((await added([taken], [taken], paths)).titles).toEqual([]);
+    // The older one is read in its folder.
+    const inFolder = { ...second, altFilePaths: ['/b/dune.epub'] };
+    expect((await added([dune], [inFolder], paths)).titles).toEqual(['Dune']);
+    // Two entries, both KLib's own copies.
+    expect((await added([own], [own, second], paths)).titles).toEqual(['Dune']);
+    // A synced book without a file here is no second file.
+    expect((await added([own], [own, second], [ownFile(own)])).titles).toEqual([]);
+  });
+
+  it('leaves alone, unread, the copies that were there before', async () => {
+    const old = { ...dune, altFilePaths: ['/b/copy.epub'] };
+    const other = book('Emma', 'Austen', { filePath: '/new/emma.epub' });
+    const paths = ['/b/dune.epub', '/b/copy.epub', '/new/emma.epub'];
+    expect(await added([old], [old, other], paths)).toEqual({ titles: [], opened: [] });
+  });
+});
+
 describe('KLib duplicates: removing', () => {
   const setUp = (library: Book[], fs: MemoryFs, over: Partial<KLibRemovalTools> = {}) => {
     const state = { library };
@@ -261,6 +336,7 @@ describe('KLib duplicates: removing', () => {
         state.library = state.library.map((b) => (hashes.has(b.hash) ? { ...b, deletedAt: 9 } : b));
       }),
       readBookFrom: vi.fn(async () => {}),
+      deleteOwnFile: vi.fn(async (path: string) => fs.remove(`/klib/${path}`, false)),
       ...over,
     };
     const run = async (ticked: (ids: string[]) => string[], deleteFiles = false) => {
@@ -386,6 +462,39 @@ describe('KLib duplicates: removing', () => {
     );
     expect(await run((ids) => ids.slice(1), true)).toEqual({ removed: 1, failed: 0 });
     expect([...fs.files.keys()].sort()).toEqual(['/b/a.epub', '/b/other.epub', '/b/pack.zip']);
+  });
+
+  it('never lists or deletes the Word document a book was made from', async () => {
+    const letter = {
+      filePath: '/copies/Letter.epub',
+      altFilePaths: ['/b/Letter.docx', '/b/L.rtf'],
+    };
+    const paths = ['/copies/Letter.epub', '/b/Letter.docx', '/b/L.rtf', '/b/Letter.epub'];
+    const fs = memoryFs(paths);
+    const made = book('Letter', 'Aa', letter);
+    expect(await findKLibDuplicates([made], readerFor(fs))).toEqual([]);
+    expect(await findNewKLibCopies([made], new Set(), readerFor(fs), { ignoreCase: true })).toEqual(
+      [],
+    );
+    const { run } = setUp([book('Letter', 'Aa', { filePath: '/b/Letter.epub' }), made], fs);
+    expect(await run((ids) => ids.slice(1), true)).toEqual({ removed: 1, failed: 0 });
+    expect([...fs.files.keys()].sort()).toEqual(['/b/L.rtf', '/b/Letter.docx', '/b/Letter.epub']);
+  });
+
+  it("never lets KLib's own files of a book leave when the kept one is gone", async () => {
+    const mine = book('Dune', 'Herbert');
+    const fs = memoryFs([ownFile(mine), '/b/dune.epub']);
+    const { state, tools, run } = setUp(
+      [book('Dune', 'Herbert', { filePath: '/b/dune.epub' }), mine],
+      fs,
+    );
+    const pick = (ids: string[]) => {
+      fs.files.delete('/b/dune.epub');
+      return ids.slice(1);
+    };
+    expect(await run(pick)).toEqual({ removed: 0, failed: 1 });
+    expect(tools.removeBooks).not.toHaveBeenCalled();
+    expect(state.library.every((b) => !b.deletedAt)).toBe(true);
   });
 
   it('removes nothing when every copy of a book is ticked', async () => {

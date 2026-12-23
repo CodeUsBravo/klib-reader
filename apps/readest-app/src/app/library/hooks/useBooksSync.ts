@@ -83,14 +83,21 @@ export const useBooksSync = () => {
       // before falling back to filePath; flipping that order would make
       // peers chase a non-existent path instead of downloading).
       // `altFilePaths` (the other on-disk names that resolve to the same book)
-      // is device-local for exactly the same reason.
+      // is device-local for exactly the same reason, as are `klibKeptCopies`.
       //
       // An ABS book is the one format whose `filePath` is NOT device-local —
       // `abs://<serverId>/<itemId>` is its entire identity — so it keeps
       // riding along in `metadata.absSource` (reconcileAbsBooks writes it) and
       // is rebuilt by transformBookFromDB. The strip below still applies to it:
       // the device-field convention holds, only the mirror crosses.
-      .map(({ filePath: _filePath, altFilePaths: _altFilePaths, ...rest }): Book => rest);
+      .map(
+        ({
+          filePath: _filePath,
+          altFilePaths: _altFilePaths,
+          klibKeptCopies: _klibKeptCopies,
+          ...rest
+        }): Book => rest,
+      );
     return {
       books: newBooks,
       lastSyncedAt: lastSyncedAtBooks,

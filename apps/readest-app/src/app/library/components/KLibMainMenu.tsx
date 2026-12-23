@@ -27,7 +27,7 @@
  */
 import clsx from 'clsx';
 import Image from 'next/image';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { IconType } from 'react-icons';
@@ -59,7 +59,7 @@ import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDi
 import { setQuotesDialogVisible } from '@/components/klib/QuotesDialog';
 import { useKLibDuplicates } from '@/store/klibDuplicatesStore';
 import { useKLibFolderManager } from '@/store/klibFolderManagerStore';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import { navigateToLibrary } from '@/utils/nav';
 import { isAudiobook } from '@/utils/audiobook';
 import { AUDIOBOOKS_BOOKSHELF_ID } from '@/services/bookshelves/definitions';
@@ -96,7 +96,7 @@ const statusOf = (book: Book): string =>
   book.readingStatus || (book.progress ? 'reading' : 'unread');
 
 const statusParams = (status: StatusValue) =>
-  `groupBy=status&group=${md5Fingerprint(`status:${status}`)}&shelf=default`;
+  `groupBy=status&group=${groupFingerprint(`status:${status}`)}&shelf=default`;
 
 interface MenuEntry {
   id: string;
@@ -259,7 +259,7 @@ const useActiveId = (downloadsFolder: string | null = null): string => {
     return downloadsFolder && group === klibFolderGroupId(downloadsFolder) ? 'downloads' : '';
   }
   if (groupBy === 'status') {
-    return group === md5Fingerprint('status:finished') ? 'finished' : '';
+    return group === groupFingerprint('status:finished') ? 'finished' : '';
   }
   if (groupBy === 'tag') {
     if (group === klibListGroupId('toRead')) return 'toRead';
@@ -381,9 +381,21 @@ export const KLibMenuButton: React.FC = () => {
   );
 };
 
+// Tailwind's lg, from which the sidebar is shown.
+const WIDE_SCREEN = '(min-width: 1024px)';
+const onScreenWidthChange = (listener: () => void) => {
+  const query = window.matchMedia(WIDE_SCREEN);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+};
+const isWideScreen = () => window.matchMedia(WIDE_SCREEN).matches;
+
 /** Always-visible sidebar on wide screens. */
 export const KLibSidebar: React.FC<{ folderActions?: KLibFolderActions }> = ({ folderActions }) => {
   const _ = useTranslation();
+  const isWide = useSyncExternalStore(onScreenWidthChange, isWideScreen, () => false);
+  // Hidden on phones, where counting every book for it on each change is wasted.
+  if (!isWide) return null;
   return (
     <nav
       aria-label={_('Main menu')}

@@ -381,7 +381,7 @@ impl SpeechDispatcher {
         }
         *session = None;
         let mut connection = Connection::new(connect()?, emit).map_err(|e| e.to_string())?;
-        connection.command("SET SELF CLIENT_NAME readest:readest:main")?;
+        connection.command("SET SELF CLIENT_NAME klibreader:klibreader:main")?;
         connection.command("SET SELF PRIORITY TEXT")?;
         connection.command("SET SELF SSML_MODE off")?;
         for event in ["BEGIN", "END", "CANCEL"] {

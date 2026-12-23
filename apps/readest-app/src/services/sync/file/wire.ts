@@ -155,6 +155,11 @@ export interface RemoteLibraryIndex {
    * client (same optional + additive self-healing contract as uploadedHashes).
    */
   emptyDirs?: string[];
+  /**
+   * KLib Reader: written by a build that uses the "KLib Reader" sync folder
+   * (services/klib/syncFolder.ts). Older builds rewrite the index without it.
+   */
+  klib?: true;
 }
 
 export const parseRemoteLibraryIndex = (raw: string | null): RemoteLibraryIndex | null => {
@@ -185,6 +190,7 @@ export const parseRemoteLibraryIndex = (raw: string | null): RemoteLibraryIndex 
 const DEVICE_LOCAL_BOOK_FIELDS = [
   'filePath',
   'altFilePaths',
+  'klibKeptCopies',
   'coverImageUrl',
   'downloadedAt',
   'coverDownloadedAt',

@@ -45,6 +45,8 @@ export interface IngestFileOptions {
    * library folder (settings.klibReadInPlace).
    */
   klibInPlace?: boolean;
+  /** KLib Reader: see ImportBookOptions.klibOnRetired. */
+  klibOnRetired?: (row: Book) => void;
   /**
    * Opt out of automatic in-place import even when the source file lives under
    * the user's custom root directory. Forces the legacy behavior of copying
@@ -216,6 +218,8 @@ export async function ingestFile(
     lookupIndex: opts.lookupIndex,
     transient: opts.transient,
     inPlace,
+    klibKeepReplaced: opts.klibInPlace,
+    klibOnRetired: opts.klibOnRetired,
   });
   if (!book) return null;
 

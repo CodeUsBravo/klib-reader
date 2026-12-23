@@ -1,6 +1,6 @@
 import { Book, BooksGroup } from '@/types/book';
 import { BOOK_UNGROUPED_ID, BOOK_UNGROUPED_NAME } from '@/services/constants';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import {
   LibraryGroupByType,
   LibrarySortByType,
@@ -63,7 +63,7 @@ export const generateBookshelfItems = (
       existingGroup.updatedAt = Math.max(existingGroup.updatedAt, book.updatedAt);
     } else {
       groupsMap.set(mapKey, {
-        id: isDirectChild ? BOOK_UNGROUPED_ID : md5Fingerprint(fullGroupName),
+        id: isDirectChild ? BOOK_UNGROUPED_ID : groupFingerprint(fullGroupName),
         name: fullGroupName,
         displayName: isDirectChild ? BOOK_UNGROUPED_NAME : immediateChild,
         books: [book],

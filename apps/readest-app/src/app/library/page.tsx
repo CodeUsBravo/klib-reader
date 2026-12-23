@@ -69,6 +69,7 @@ import {
 } from '@/services/klib/folderImport';
 import { useKLibCopyPrompt } from '@/store/klibCopyPromptStore';
 import KLibCopyPrompt from '@/components/klib/KLibCopyPrompt';
+import type { ClosableFile } from '@/utils/file';
 import { isContentURI } from '@/utils/misc';
 import { parseOpenWithFiles } from '@/helpers/openWith';
 import { getInitializedAppService, isTauriAppPlatform } from '@/services/environment';
@@ -163,6 +164,7 @@ import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import { createBookGroups, findGroupById, getBreadcrumbs } from './utils/libraryUtils';
 import { createImportCommits } from './utils/importCommits';
+import { watchForKLibCopies } from './utils/klibNewCopies';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
@@ -242,7 +244,13 @@ const LAST_IMPORT_FOLDER_KEY = 'readest:lastImportFolder';
  * files (picked, dropped or found in a folder): they are read where they are,
  * and any that need a copy are asked about first.
  */
-type KLibImportOptions = { silent?: boolean; skipped?: string[]; klibUserFiles?: boolean };
+type KLibImportOptions = {
+  silent?: boolean;
+  skipped?: string[];
+  klibUserFiles?: boolean;
+  /** Says nothing of a second file of a book: the reader is on to something else. */
+  klibKeepQuiet?: boolean;
+};
 /** A file to import, with the group a pack or folder gives it. */
 type KLibImportFile = SelectedFile & { packGroupName?: string; klibArchivePath?: string };
 /**
@@ -1141,6 +1149,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     }
     setLoading(true);
     const { library } = useLibraryStore.getState();
+    const klibShowNewCopies =
+      appService && options.klibUserFiles && !options.klibKeepQuiet
+        ? watchForKLibCopies(appService)
+        : undefined;
     // Build the lookup index ONCE per import batch so each book lookup is
     // O(1) instead of O(n) over the existing library. importBook also keeps
     // the index updated as new books are appended, so subsequent files in
@@ -1316,7 +1328,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             lookupIndex,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
-            klibInPlace: !!options.klibUserFiles,
+            klibInPlace: !!(options.klibUserFiles || options.klibKeepQuiet),
+            klibOnRetired: (row) => commits.add(row),
           },
           { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
         );
@@ -1444,6 +1457,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         timeout: 2000,
         type: 'success',
       });
+    }
+
+    if (klibShowNewCopies && successfulImports.length > 0) {
+      klibShowNewCopies(_, !options.silent && failedImports.length <= 1).catch((error) =>
+        console.warn('KLib: could not look for second files', error),
+      );
     }
 
     setLoading(false);
@@ -1936,7 +1955,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const klibOpenFile = async (path: string) => {
     let book = klibBookForFile(useLibraryStore.getState().library, path);
     if (!book) {
-      await importBooks([{ path }], undefined, { klibUserFiles: true });
+      await importBooks([{ path }], undefined, { klibUserFiles: true, klibKeepQuiet: true });
       book = klibBookForFile(useLibraryStore.getState().library, path);
     }
     if (book) setPendingNavigationBookIds([book.hash]);
@@ -2797,8 +2816,20 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       />
       <DuplicatesDialog
         onRemoveBooks={klibRemoveBooks}
-        onUseFile={async (path) => {
-          await importBooks([{ path }], undefined, { klibUserFiles: true });
+        onUseFile={async (path, own) => {
+          // KLib's own copy is opened for the import: it isn't one of the
+          // reader's files, to read in place or to ask about.
+          const file: (File & Partial<ClosableFile>) | undefined = own
+            ? await appService?.openFile(path, 'Books')
+            : undefined;
+          try {
+            await importBooks([file ? { file } : { path }], undefined, {
+              klibUserFiles: !own,
+              klibKeepQuiet: true,
+            });
+          } finally {
+            await file?.close?.();
+          }
         }}
         prepareFolder={klibPrepareFolder}
       />

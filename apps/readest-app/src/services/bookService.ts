@@ -272,6 +272,28 @@ export function collectKnownSourcePaths(books: Book[], osPlatform?: OsPlatform):
 }
 
 /**
+ * KLib Reader: imports take turns per metaHash and format, per batch. Two
+ * different files of one book in flight together each missed the other's row
+ * and both pushed one, so a folder import kept one or two rows by chance,
+ * while one after the other they always merge into one.
+ */
+const metaTurns = new WeakMap<object, Map<string, Promise<void>>>();
+const takeMetaTurn = async (owner: object, key: string): Promise<() => void> => {
+  let turns = metaTurns.get(owner);
+  if (!turns) metaTurns.set(owner, (turns = new Map()));
+  const previous = turns.get(key);
+  let release!: () => void;
+  const mine = new Promise<void>((resolve) => (release = resolve));
+  const chain = (previous ?? Promise.resolve()).then(() => mine);
+  turns.set(key, chain);
+  await previous;
+  return () => {
+    release();
+    if (turns.get(key) === chain) turns.delete(key);
+  };
+};
+
+/**
  * Move `book.filePath` into `book.altFilePaths` because `nextFilePath` is about
  * to take its place.
  *
@@ -296,6 +318,23 @@ function displaceSourcePath(book: Book, nextFilePath: string, osPlatform?: OsPla
     paths.push(path);
   }
   book.altFilePaths = paths.length > 0 ? paths : undefined;
+}
+
+/**
+ * KLib Reader: empties the folder of a retired file of a book except for the
+ * app's own copy of that file, and returns the copy's path, or null when there
+ * is none and the folder can go as a whole. The notes, cover and the rest were
+ * merged into the book's new folder; left here, they would come back stale.
+ */
+async function keepOnlyBookFile(fs: FileSystem, retired: Book): Promise<string | null> {
+  const source = await resolveBookContentSource(fs, retired);
+  if (source.kind !== 'managed') return null;
+  const directory = getDir(retired);
+  for (const { path } of await fs.readDir(directory, 'Books')) {
+    const file = `${directory}/${path.replace(/\\/g, '/')}`;
+    if (file !== source.path) await fs.removeFile(file, 'Books');
+  }
+  return source.path;
 }
 
 export interface CoverContext {
@@ -585,6 +624,8 @@ export async function importBook(
     inPlace = false,
     lookupIndex,
     osPlatform,
+    klibKeepReplaced = false,
+    klibOnRetired,
   } = options;
   // In-place is only meaningful for formats the reader can parse natively.
   // DOCX/RTF are converted to EPUB and must be persisted into Books/ — the
@@ -606,6 +647,7 @@ export async function importBook(
   // past the rollback point below, so the deletion carries the commit's clock
   // — a peer touching the book mid-import must still lose LWW to it.
   let retiredTombstone: Book | undefined;
+  let releaseMetaTurn: (() => void) | undefined;
   const rememberBookState = (book: Book) => {
     if (rollbackBook) return;
     rollbackBook = book;
@@ -781,6 +823,16 @@ export async function importBook(
       : undefined;
     let metaHashMatch = false;
     let oldBookDir: string | undefined;
+    const mergesByMetadata = !transient && !!metaHash;
+    if (mergesByMetadata) {
+      releaseMetaTurn = await takeMetaTurn(lookupIndex ?? books, `${metaHash}:${format}`);
+      // The import we waited for may have added this very file.
+      if (!existingBook) {
+        existingBook = lookupIndex
+          ? lookupIndex.byHash.get(hash)
+          : books.find((b) => b.hash === hash);
+      }
+    }
     if (existingBook) {
       rememberBookState(existingBook);
       if (!transient) {
@@ -799,7 +851,7 @@ export async function importBook(
     // Aggregate all books with same metaHash and format, deduplicating into one entry
     let bestConfigData: string | undefined;
     let mergeResult: BookMergeResult | undefined;
-    if (!transient && metaHash) {
+    if (mergesByMetadata) {
       if (!existingBook) {
         const metaKey = `${metaHash}:${format}`;
         let firstMatch = lookupIndex
@@ -881,6 +933,7 @@ export async function importBook(
       const retiredHash = existingBook.hash;
       if (retiredHash && retiredHash !== hash) {
         retiredTombstone = { ...existingBook, hash: retiredHash };
+        delete retiredTombstone.klibKeptCopies;
         // Finished is the one status that asserts about the retired file's
         // content ("read to the end of those bytes"), and the reader's
         // automatic status never demotes, so park the row unread the same way
@@ -1110,21 +1163,66 @@ export async function importBook(
       if (lookupIndex) {
         lookupIndex.byHash.set(retiredTombstone.hash, retiredTombstone);
       }
+      klibOnRetired?.(retiredTombstone);
     }
 
     // The target config and its paired audio are durable. Duplicate and old
     // hash directories can now be retired without leaving a surviving config
     // pointing at files that were just deleted.
     const cleanupDirectories = new Set<string>();
+    const retiredRows = [...(mergeResult?.duplicates ?? [])];
+    if (retiredTombstone) retiredRows.push(retiredTombstone);
     for (const duplicate of mergeResult?.duplicates ?? []) {
       // Stamp updatedAt too, or the retirement loses row-level LWW at peers.
       duplicate.deletedAt = duplicate.updatedAt = Date.now();
       cleanupDirectories.add(getDir(duplicate));
+      klibOnRetired?.(duplicate);
     }
     if (metaHashMatch && oldBookDir && oldBookDir !== getDir(book)) {
       cleanupDirectories.add(oldBookDir);
     }
     cleanupDirectories.delete(getDir(book));
+    if (existingBook && retiredRows.length) {
+      const kept = new Set(existingBook.klibKeptCopies);
+      for (const retired of retiredRows) {
+        for (const path of retired.klibKeptCopies ?? []) kept.add(path);
+        delete retired.klibKeptCopies;
+        if (!klibKeepReplaced || !cleanupDirectories.has(getDir(retired))) continue;
+        try {
+          const path = await keepOnlyBookFile(fs, retired);
+          if (path) {
+            kept.add(path);
+            cleanupDirectories.delete(getDir(retired));
+          }
+        } catch (error) {
+          // Better a folder too many than the reader's file gone.
+          console.warn('KLib: could not tidy the folder of a kept copy:', getDir(retired), error);
+          cleanupDirectories.delete(getDir(retired));
+        }
+      }
+      const others = [...kept].filter((path) => !path.startsWith(`${getDir(book)}/`));
+      if (others.length) existingBook.klibKeptCopies = others;
+      else delete existingBook.klibKeptCopies;
+    }
+    if (klibKeepReplaced && existingBook && retiredRows.length) {
+      existingBook.altFilePaths = [
+        ...(existingBook.altFilePaths ?? []),
+        ...(mergeResult?.duplicates ?? []).flatMap((retired) => [
+          ...(retired.filePath ? [retired.filePath] : []),
+          ...(retired.altFilePaths ?? []),
+        ]),
+      ];
+      // A copy KLib reads itself has no file outside; the old one's stays known.
+      const readsOwnCopy = canWriteBookFile && (willWriteBookFile || bookFileExists);
+      displaceSourcePath(
+        existingBook,
+        readsOwnCopy ? '' : (existingBook.filePath ?? ''),
+        osPlatform,
+      );
+      if (readsOwnCopy && existingBook.filePath && !isValidURL(existingBook.filePath)) {
+        existingBook.filePath = undefined;
+      }
+    }
     for (const directory of cleanupDirectories) {
       try {
         if (await fs.exists(directory, 'Books')) {
@@ -1196,6 +1294,7 @@ export async function importBook(
     console.error('Error importing book:', error);
     throw error;
   } finally {
+    releaseMetaTurn?.();
     // Release the parsed document (a PDF leaks its pdf.js worker otherwise,
     // ~60 MB per imported file — #5387) and the opened file handle.
     try {

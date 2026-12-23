@@ -101,6 +101,18 @@ export interface ImportBookOptions {
   inPlace?: boolean;
   /** Pre-built lookup index for O(1) dedup during batch imports. */
   lookupIndex?: BookLookupIndex;
+  /**
+   * KLib Reader: when this file takes over the entry of another file of the
+   * same book, keep the app's own copy of that one (`Book.klibKeptCopies`) and
+   * remember where it is, for the reader to choose which one to delete.
+   */
+  klibKeepReplaced?: boolean;
+  /**
+   * KLib Reader: called with each row this import marks deleted because its
+   * book now lives in another row. The caller has to save them: an older save
+   * that still has such a row alive brings the book back twice.
+   */
+  klibOnRetired?: (row: Book) => void;
 }
 
 export interface Book {
@@ -114,6 +126,10 @@ export interface Book {
   // the auto-import scan doesn't treat a known duplicate as a new file on every
   // pass. Device-local like `filePath`: never published to peers.
   altFilePaths?: string[];
+  // KLib Reader: the app's own copies of other files of this book, relative to
+  // Books, kept until the reader chooses in Find Duplicates which to delete.
+  // Device-local like `filePath`: never published to peers.
+  klibKeptCopies?: string[];
   // Partial md5 hash of the book file, used as the unique identifier
   hash: string;
   // Metadata md5 hash, used to aggregate different versions of the same book

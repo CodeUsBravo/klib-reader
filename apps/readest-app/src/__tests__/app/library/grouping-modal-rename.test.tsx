@@ -240,3 +240,47 @@ describe('renaming a group with nested groups', () => {
     expect(groupNames()).toEqual({ direct: 'Z', nested: 'Z/B', deep: 'Z/C/D', other: 'X' });
   });
 });
+
+describe('opening the dialog for books in a group', () => {
+  const FIRST = 'Books/Jorge H. Pereira/Silent broken river 5362 (5362)';
+  const SECOND = 'Books/Science Fiction/Clara J. Nunes/Secret Saga';
+
+  // The two names have the same fingerprint, which books store as their group's id.
+  it.each([FIRST, SECOND])('shows the folder the book is in: %s', async (name) => {
+    library = [book('one', FIRST), book('two', SECOND)];
+    useLibraryStore.getState().setLibrary(library);
+    render(
+      <GroupingModal
+        libraryBooks={library}
+        selectedBooks={[name === FIRST ? 'one' : 'two']}
+        parentGroupName=''
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const [parent, leaf] = name.split('/').slice(-2);
+    expect(await screen.findByText(leaf!)).toBeTruthy();
+    expect(screen.getByText(parent!)).toBeTruthy();
+  });
+
+  it('offers to go into the groups that hold others, and only those', async () => {
+    useLibraryStore.getState().setLibrary(library);
+    const { container } = render(
+      <GroupingModal
+        libraryBooks={library}
+        selectedBooks={['other']}
+        parentGroupName=''
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    await act(async () => {});
+    const rows = [...container.querySelectorAll('.groups-list > *')];
+    expect(rows.map((row) => [row.textContent, row.querySelectorAll('button').length])).toEqual(
+      expect.arrayContaining([
+        ['A', 2],
+        ['X', 1],
+      ]),
+    );
+  });
+});

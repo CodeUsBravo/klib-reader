@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { brandPostProcessor } from '@/i18n/i18n';
 import { KLIB_LINK_SCHEME, KLIB_SOURCE_URL } from '@/klib';
 import {
   buildAnnotationAppUrl,
@@ -46,6 +47,29 @@ describe('KLib Reader links and names', () => {
     expect(ANKI_DECK).toBe('KLib Reader Vocabulary');
     expect(ANKI_NOTE_TYPE).toBe('KLib Reader Vocabulary');
     expect(toAnkiText([])).toContain('#deck:KLib Reader Vocabulary');
+  });
+
+  it('renames Readest in translations too, with an ending where a language adds one', () => {
+    const { process } = brandPostProcessor;
+    expect(process('Open Readest to show this')).toBe('Open KLib Reader to show this');
+    expect(process('在Readest中打开')).toBe('在KLib Reader中打开');
+    expect(process('Ugrás a Readesthez')).toBe('Ugrás a KLib Readerhez');
+  });
+
+  it('shows no Readest name from the native code', () => {
+    const native = (...path: string[]) => readFileSync(join(appDir, 'src-tauri', ...path), 'utf8');
+    const bridge = ['plugins', 'tauri-plugin-native-bridge'];
+    const strings = native(...bridge, 'android', 'src', 'main', 'res', 'values', 'strings.xml');
+    expect(strings).toContain('Open KLib Reader to show this bookshelf');
+    expect(native('plugins', 'tauri-plugin-native-tts', 'src', 'now_playing.rs')).toContain(
+      'display_name: "KLib Reader"',
+    );
+    expect(native('src', 'clip_url.rs')).not.toMatch(/"Sav(?:ing|ed) to (?:your )?Readest/);
+    expect(native('src', 'discord_rpc.rs')).not.toContain('Read on Readest');
+    // One ID for both apps made KLib hand its launch to a running Readest.
+    expect(native('src', 'lib.rs')).toContain(
+      'SINGLE_INSTANCE_DBUS_ID: &str = "io.github.codeusbravo.klibreader"',
+    );
   });
 
   it('hides OneDrive until KLib has a Microsoft app of its own', () => {

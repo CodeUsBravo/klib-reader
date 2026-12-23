@@ -64,7 +64,7 @@ export function useOpenWithBooks() {
         if (url.startsWith('file://')) {
           url = appService?.isIOSApp ? url : decodeFileUrlPath(url);
         }
-        if (!/^(https?:|data:|blob:|readest:)/i.test(url)) {
+        if (!/^(https?:|data:|blob:|readest:|klibreader:)/i.test(url)) {
           filePaths.push(url);
         }
       }

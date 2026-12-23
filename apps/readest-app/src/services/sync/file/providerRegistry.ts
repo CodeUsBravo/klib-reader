@@ -12,6 +12,7 @@
  */
 import type { FileSyncProvider } from './provider';
 import { withTransferLog } from './transferLog';
+import { withKLibSyncFolder } from '@/services/klib/syncFolder';
 import { buildBasePath, SYNC_LIBRARY_FILE } from './layout';
 import type { S3Settings, WebDAVSettings } from '@/types/settings';
 import { createWebDAVProvider } from '@/services/sync/providers/webdav/WebDAVProvider';
@@ -91,7 +92,7 @@ export const createFileSyncProvider = async (
   const cached = await getFileSyncProvider(kind, settings);
   if (!cached) return null;
   return parentTransferId
-    ? withTransferLog(cached.provider, kind, parentTransferId)
+    ? withKLibSyncFolder(withTransferLog(cached.provider, kind, parentTransferId), cached.provider)
     : cached.logged;
 };
 
@@ -105,7 +106,7 @@ export const checkFileSyncBackend = async (
 ): Promise<boolean> => {
   const cached = await getFileSyncProvider(kind, settings);
   if (!cached) return false;
-  const { provider } = cached;
+  const provider = cached.logged;
   const index = await provider.head(`${buildBasePath(provider.rootPath)}/${SYNC_LIBRARY_FILE}`);
   // WebDAV answers 404 for a missing index and a missing root alike.
   if (!index && kind === 'webdav' && settings.webdav) {
@@ -140,7 +141,8 @@ const getFileSyncProvider = async (
               ? await buildDropboxProvider()
               : await buildGoogleDriveProvider();
   if (!provider) return null;
-  const entry = { key, provider, logged: withTransferLog(provider, kind) };
+  const logged = withKLibSyncFolder(withTransferLog(provider, kind), provider);
+  const entry = { key, provider, logged };
   providerCache.set(kind, entry);
   return entry;
 };

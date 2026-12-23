@@ -10,14 +10,14 @@ const isBrowser = typeof window !== 'undefined';
 
 // KLib Reader: UI strings (and all their translations) still say "Readest" upstream.
 // Rewriting them here keeps the change in one place, so upstream updates merge cleanly.
-const brandPostProcessor = {
+export const brandPostProcessor = {
   type: 'postProcessor' as const,
   name: 'klibBrand',
   process: (value: string) => {
     if (typeof value !== 'string') return value;
     // ReadEra's name for the word list (design A); English UI only.
     if (value === 'Vocabulary') return 'Dictionary';
-    return value.replace(/\bReadest\b/g, 'KLib Reader').replace(/\breadest:\/\//g, 'klibreader://');
+    return value.replace(/\bReadest/g, 'KLib Reader').replace(/\breadest:\/\//g, 'klibreader://');
   },
 };
 

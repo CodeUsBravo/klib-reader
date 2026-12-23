@@ -34,7 +34,7 @@ import {
   matchesFormat,
   normalizeText,
 } from '@/utils/readera';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import { convertReadEraDocToBookNotes } from '@/services/annotation/providers/readera';
 import { mergeImportedBookNotes } from '@/services/annotation/providers/mrexpt';
 import { withKLibList } from '@/app/library/utils/klibLists';
@@ -254,7 +254,7 @@ export const collectionByDoc = (collections: ReadEraCollection[]): Map<string, s
 };
 
 /** Library address of a collection: a group, named as ReadEra named it. */
-export const readEraGroupId = (name: string): string => md5Fingerprint(name);
+export const readEraGroupId = (name: string): string => groupFingerprint(name);
 
 /**
  * The book with what ReadEra knew about it that lives on the library row.

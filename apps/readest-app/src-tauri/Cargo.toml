@@ -1,8 +1,8 @@
 [package]
 name = "Readest"
 version = "0.2.2"
-description = "Your online library"
-authors = ["Bilingify LLC"]
+description = "Read and organize your books, comics and audiobooks"
+authors = ["KLib Reader"]
 license = ""
 repository = ""
 edition = "2021"

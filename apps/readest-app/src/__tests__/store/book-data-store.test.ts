@@ -441,6 +441,55 @@ describe('bookDataStore', () => {
       expect(saveLibraryBooks).toHaveBeenCalledOnce();
     });
 
+    // It runs for every page turned, whatever the size of the library.
+    test('leaves the groups alone when a page is turned', async () => {
+      const envConfig = makeEnvConfig({
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+        saveLibraryBooks: vi.fn().mockResolvedValue(undefined),
+      });
+      useLibraryStore
+        .getState()
+        .setLibrary([makeLibraryBook({ hash: 'h1' }), makeLibraryBook({ hash: 'h2' })]);
+      const { groups } = useLibraryStore.getState();
+      const data = makeBookData('h2', { progress: [5, 100] });
+      useBookDataStore.setState({ booksData: { h2: data } });
+
+      await useBookDataStore.getState().saveConfig(envConfig, 'h2', data.config!, FAKE_SETTINGS);
+
+      const state = useLibraryStore.getState();
+      expect(state.groups).toBe(groups);
+      expect(state.library.map((b) => b.hash)).toEqual(['h2', 'h1']);
+      expect(state.getBookByHash('h1')?.hash).toBe('h1');
+      expect(state.getBookByHash('h2')?.progress).toEqual([5, 100]);
+      await flushPendingLibrarySave();
+    });
+
+    test.each([
+      [500, 30_000],
+      [10_000, 300_000],
+    ])('saves a library of %i books after %i ms of reading', async (count, wait) => {
+      vi.useFakeTimers();
+      try {
+        const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+        const envConfig = makeEnvConfig({
+          saveBookConfig: vi.fn().mockResolvedValue(undefined),
+          saveLibraryBooks,
+        });
+        useLibraryStore
+          .getState()
+          .setLibrary(Array.from({ length: count }, (_, i) => makeLibraryBook({ hash: `h${i}` })));
+        const { config } = makeBookData('h1', { progress: [5, 100] });
+
+        await useBookDataStore.getState().saveConfig(envConfig, 'h1', config!, FAKE_SETTINGS);
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(saveLibraryBooks).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(saveLibraryBooks).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     // Deleted in another window or tab while it was open here: going to the
     // library from this reader would show it again, and save it back.
     test('lets go of a book the library save finds deleted', async () => {

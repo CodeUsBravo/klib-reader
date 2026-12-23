@@ -22,6 +22,7 @@ import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 import { isBookFileContentSource, resolveBookContentSource } from './bookContent';
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
+import { useLibraryStore } from '@/store/libraryStore';
 import { getBookTranslationsDir } from '@/services/translators/bookSync';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
@@ -86,6 +87,17 @@ export async function deleteBook(
       }
     }
     book.absDownloadedAt = null;
+
+    // KLib Reader: its older files the library kept (Book.klibKeptCopies) have
+    // folders of their own. A sync can have brought such a file's own book back.
+    const { library } = useLibraryStore.getState();
+    for (const kept of book.klibKeptCopies ?? []) {
+      if (library.some((other) => !other.deletedAt && kept.startsWith(`${getDir(other)}/`))) {
+        continue;
+      }
+      if (await fs.exists(kept, 'Books')) await fs.removeFile(kept, 'Books');
+    }
+    delete book.klibKeptCopies;
 
     // KLib Reader: an audiobook's copied files live in Books/<hash>/audiobook
     // (services/klib/audiobooks.ts); files read in place are never removed.

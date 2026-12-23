@@ -18,6 +18,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
+import { useStableValue } from '@/hooks/useStableValue';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import {
@@ -76,7 +77,8 @@ import { eventDispatcher } from '@/utils/event';
 import { getLocalBookFilename } from '@/utils/book';
 import { MIMETYPES, EXTS } from '@/libs/document';
 import { makeSafeFilename } from '@/utils/misc';
-import { md5Fingerprint } from '@/utils/md5';
+import { runWithConcurrency } from '@/utils/concurrency';
+import { groupFingerprint } from '@/utils/groupId';
 import { isTauriAppPlatform } from '@/services/environment';
 import { isLocalSendEnabled } from '@/services/localsend/devicePrefs';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
@@ -185,7 +187,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       settings.librarySortByAuto,
     ],
   );
-  const globalSort = useMemo(
+  const currentGlobalSort = useMemo(
     () => getGlobalBookshelfSort(settings, searchParams),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -200,14 +202,16 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       searchParams,
     ],
   );
-  const globalSortOrder = useMemo(
+  const globalSort = useStableValue(currentGlobalSort);
+  const currentSortOrder = useMemo(
     () =>
       Array.isArray(settings.librarySortOrder) && settings.librarySortOrder.length > 0
         ? resolveLibrarySortOrder(settings, globalSort, searchParams)
         : undefined,
     [settings, globalSort, searchParams],
   );
-  const definitions = useMemo(
+  const globalSortOrder = useStableValue(currentSortOrder);
+  const currentDefinitions = useMemo(
     () =>
       storedDefinitions.map((s) => ({
         ...s,
@@ -215,6 +219,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       })),
     [storedDefinitions, globalSort],
   );
+  const definitions = useStableValue(currentDefinitions);
   const defaultShelf = definitions.find((s) => s.id === 'default')!;
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const globalGroupBy = ensureLibraryGroupByType(
@@ -484,7 +489,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             : '';
       parentAfterMove.current = null;
       updateUrlParams({
-        group: parent ? md5Fingerprint(parent) : null,
+        group: parent ? groupFingerprint(parent) : null,
         shelf: parent || klibAudioView ? shelfId : null,
       });
     }
@@ -611,12 +616,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     deleteBook: (book: Book, syncBooks?: boolean) => Promise<boolean>,
   ) => {
     const run = ++deletionRunRef.current;
-    const concurrency = 20;
-
-    for (let i = 0; i < books.length && run === deletionRunRef.current; i += concurrency) {
-      const batch = books.slice(i, i + concurrency);
-      await Promise.all(batch.map((book) => deleteBook(book, false)));
-    }
+    // Books that are ready together are saved together (see updateBookTogether).
+    // Each save writes the whole library, so a large selection goes in about four.
+    await runWithConcurrency(books, Math.max(20, Math.ceil(books.length / 4)), async (book) => {
+      if (run === deletionRunRef.current) await deleteBook(book, false);
+    });
     handlePushLibrary();
     // Cancel already closed this run's alert, and a newer run owns the one
     // that may be open now.
@@ -1115,7 +1119,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 { libraryGroupBy: globalGroupBy },
                 uiLanguage,
                 pageDurations,
-                moved.parent ? md5Fingerprint(moved.parent) : '',
+                moved.parent ? groupFingerprint(moved.parent) : '',
                 moved.parent,
               )
             : [];
@@ -1157,7 +1161,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               const order = mergeBookshelfVisibleOrder(parentItems, renamed?.[parentScope]).filter(
                 (id) => id !== moved.itemId,
               );
-              const group = order.indexOf(`g:${md5Fingerprint(manualGroupName)}`);
+              const group = order.indexOf(`g:${groupFingerprint(manualGroupName)}`);
               order.splice(group < 0 ? order.length : group + 1, 0, moved.itemId);
               manualOrder[parentScope] = order;
             }
