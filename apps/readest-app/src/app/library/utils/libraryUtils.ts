@@ -20,7 +20,7 @@ import {
 import { matchesFieldedQuery, parseFieldedQuery, regexMatcher } from './fieldedQuery';
 import { getBookshelfField, textList } from '@/services/bookshelves/fields';
 import { code6392to6391, normalizedLangCode } from '@/utils/lang';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SHOW_UNREAD_STATUS_BADGE, SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
@@ -194,8 +194,12 @@ export const getGroupDisplayName = (
  */
 export const expandBookshelfSelection = (ids: string[], items: (Book | BooksGroup)[]): string[] => {
   const hashes = new Set<string>();
+  const groups = new Map<string, BooksGroup>();
+  for (const item of items) {
+    if ('books' in item && !groups.has(item.id)) groups.set(item.id, item);
+  }
   for (const id of ids) {
-    const group = findGroupById(items, id);
+    const group = groups.get(id);
     if (group) {
       for (const book of group.books) {
         if (!book.deletedAt) hashes.add(book.hash);
@@ -211,7 +215,7 @@ export const expandBookshelfSelection = (ids: string[], items: (Book | BooksGrou
  * The manual group a selection stands for, if any. Selecting a group tile
  * selects its books (nested folders included), never the group's id, so the
  * group is the rendered folder tile whose books are exactly the selection.
- * Folder tiles are keyed by `md5Fingerprint(name)`; series/author/tag tiles
+ * Folder tiles are keyed by `groupFingerprint(name)`; series/author/tag tiles
  * namespace their keys, so they never match.
  */
 export const findSelectedManualGroup = (
@@ -220,7 +224,7 @@ export const findSelectedManualGroup = (
 ): BooksGroup | undefined => {
   const selected = new Set(ids);
   return items.find((item): item is BooksGroup => {
-    if (!('books' in item) || item.id !== md5Fingerprint(item.name)) return false;
+    if (!('books' in item) || item.id !== groupFingerprint(item.name)) return false;
     const books = item.books.filter((book) => !book.deletedAt);
     return (
       books.length === selected.size &&
@@ -595,6 +599,11 @@ const getTitleSortValue = (book: Book): string => stripLeadingArticle(formatTitl
 // An undated book sorts as the oldest, against books and groups alike.
 const UNDATED_PUBLISHED = '0001-01-01';
 
+// Sorting asks for these for every pair of books it compares, and making a Date
+// each time takes longer than the rest of the sort.
+const toTimestamp = (time: number): number =>
+  typeof time === 'number' ? time : new Date(time).getTime();
+
 const compareBookByKey = (
   a: Book,
   b: Book,
@@ -614,9 +623,9 @@ const compareBookByKey = (
         uiLanguage || navigator.language,
       );
     case LibrarySortByType.Updated:
-      return new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+      return toTimestamp(a.updatedAt) - toTimestamp(b.updatedAt);
     case LibrarySortByType.Created:
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      return toTimestamp(a.createdAt) - toTimestamp(b.createdAt);
     case LibrarySortByType.Format:
       return a.format.localeCompare(b.format, uiLanguage || navigator.language);
     case LibrarySortByType.Progress:
@@ -661,7 +670,7 @@ const compareBookByKey = (
       return aTime - bTime;
     }
     default:
-      return new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+      return toTimestamp(a.updatedAt) - toTimestamp(b.updatedAt);
   }
 };
 
@@ -930,7 +939,7 @@ const createSeriesGroups = (books: Book[]): (Book | BooksGroup)[] => {
   }
 
   const groups: BooksGroup[] = Array.from(seriesMap.entries()).map(([seriesName, seriesBooks]) => ({
-    id: md5Fingerprint(`series:${seriesName}`),
+    id: groupFingerprint(`series:${seriesName}`),
     name: seriesName,
     displayName: seriesName,
     books: seriesBooks,
@@ -976,7 +985,7 @@ const createAuthorGroups = (books: Book[]): (Book | BooksGroup)[] => {
   }
 
   const groups: BooksGroup[] = Array.from(authorMap.entries()).map(([authorName, authorBooks]) => ({
-    id: md5Fingerprint(`author:${authorName}`),
+    id: groupFingerprint(`author:${authorName}`),
     name: authorName,
     displayName: authorName,
     books: authorBooks,
@@ -1015,7 +1024,7 @@ const createValueGroups = (
 
   const groups = Array.from(valueMap, ([name, groupBooks]): BooksGroup => {
     const group: BooksGroup = {
-      id: md5Fingerprint(`${namespace}:${name}`),
+      id: groupFingerprint(`${namespace}:${name}`),
       name,
       displayName: getDisplayKey ? getDisplayKey(name) : name,
       books: groupBooks,

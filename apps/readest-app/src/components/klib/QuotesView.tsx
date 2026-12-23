@@ -24,6 +24,7 @@ import {
   findMatches,
   getCachedGroups,
   loadAllNotes,
+  sortGroups,
   type BookNotesGroup,
   type FilteredGroup,
   type NotesKind,
@@ -35,6 +36,9 @@ import { navigateToReader } from '@/utils/nav';
 
 /** Notes shown per book before a "Show all" button, to keep long books quick. */
 const NOTES_PER_BOOK = 100;
+
+/** How often the books found so far are shown while the others are being read. */
+const SHOW_FOUND_EVERY_MS = 1000;
 
 /** `text` with the search words marked. */
 const Marked: React.FC<{ text: string; query: string }> = ({ text, query }) => {
@@ -145,6 +149,7 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const lastProgressAt = useRef(0);
+  const lastFoundAt = useRef(0);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -152,14 +157,19 @@ const QuotesView: React.FC<QuotesViewProps> = ({ onOpenBook }) => {
     const controller = new AbortController();
     const books = useLibraryStore.getState().library;
     const readSettings = useSettingsStore.getState().settings;
+    const hasCached = !!getCachedGroups();
     setProgress({ done: 0, total: books.filter((b) => !b.deletedAt).length });
     loadAllNotes(books, (book) => appService.loadBookConfig(book, readSettings), {
       signal: controller.signal,
-      onProgress: (done, total) => {
+      onProgress: (done, total, found) => {
         const now = Date.now();
         if (done < total && now - lastProgressAt.current < 150) return;
         lastProgressAt.current = now;
         setProgress({ done, total });
+        // Thousands of books take a while to read, and the last read come first.
+        if (hasCached || now - lastFoundAt.current < SHOW_FOUND_EVERY_MS) return;
+        lastFoundAt.current = now;
+        setGroups(sortGroups(found));
       },
     })
       .then((loaded) => {

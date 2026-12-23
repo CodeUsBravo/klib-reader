@@ -41,7 +41,8 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => ({ get: () => 'g1' })
 vi.mock('@/store/libraryStore', () => ({
   useLibraryStore: {
     getState: () => ({
-      library: [{ hash: 'x', groupId: 'g1', groupName: 'Sci-fi' }],
+      library: [],
+      getGroupName: (id: string) => ({ g1: 'Sci-fi' })[id],
       updateBooks: updateBooksMock,
     }),
   },

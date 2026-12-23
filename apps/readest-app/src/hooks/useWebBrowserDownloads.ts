@@ -49,9 +49,7 @@ export function useWebBrowserDownloads() {
       try {
         const { settings } = useSettingsStore.getState();
         const groupId = searchParams?.get('group') || undefined;
-        const groupName = groupId
-          ? useLibraryStore.getState().library.find((b) => b.groupId === groupId)?.groupName
-          : undefined;
+        const groupName = groupId ? useLibraryStore.getState().getGroupName(groupId) : undefined;
         const extracted = isBookArchiveDownload(filename)
           ? await extractWebBrowserArchive(download.path)
           : [];

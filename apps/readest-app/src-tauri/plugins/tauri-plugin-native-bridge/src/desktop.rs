@@ -340,7 +340,7 @@ impl<R: Runtime> NativeBridge<R> {
     }
 
     pub fn get_sync_passphrase(&self) -> crate::Result<GetSyncPassphraseResponse> {
-        match keyring_entry().and_then(|e| e.get_password()) {
+        match read_keyring(KEYRING_USER, |entry| entry.get_password()) {
             Ok(passphrase) => Ok(GetSyncPassphraseResponse {
                 passphrase: Some(passphrase),
                 error: None,
@@ -357,7 +357,7 @@ impl<R: Runtime> NativeBridge<R> {
     }
 
     pub fn clear_sync_passphrase(&self) -> crate::Result<SyncPassphraseResponse> {
-        match keyring_entry().and_then(|e| e.delete_credential()) {
+        match clear_keyring(KEYRING_USER) {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(SyncPassphraseResponse {
                 success: true,
                 error: None,
@@ -451,7 +451,7 @@ impl<R: Runtime> NativeBridge<R> {
         &self,
         payload: GetSecureItemRequest,
     ) -> crate::Result<GetSecureItemResponse> {
-        match keyring_entry_for(&payload.key).and_then(|entry| get_secure_item_value(&entry)) {
+        match read_keyring(&payload.key, get_secure_item_value) {
             Ok(value) => Ok(GetSecureItemResponse {
                 value: Some(value),
                 error: None,
@@ -471,7 +471,7 @@ impl<R: Runtime> NativeBridge<R> {
         &self,
         payload: GetSecureItemRequest,
     ) -> crate::Result<SecureItemResponse> {
-        match keyring_entry_for(&payload.key).and_then(|e| e.delete_credential()) {
+        match clear_keyring(&payload.key) {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(SecureItemResponse {
                 success: true,
                 error: None,
@@ -675,7 +675,9 @@ impl<R: Runtime> NativeBridge<R> {
     }
 }
 
-const KEYRING_SERVICE: &str = "Readest Safe Storage";
+const KEYRING_SERVICE: &str = "KLib Reader Safe Storage";
+/// What KLib's builds up to Desktop 3 used, as Readest does.
+const OLD_KEYRING_SERVICE: &str = "Readest Safe Storage";
 const KEYRING_USER: &str = "default";
 
 fn keyring_entry() -> std::result::Result<keyring_core::Entry, keyring_core::Error> {
@@ -686,6 +688,34 @@ fn keyring_entry() -> std::result::Result<keyring_core::Entry, keyring_core::Err
 /// with the caller's `key` as the per-item account so each secret is distinct.
 fn keyring_entry_for(key: &str) -> std::result::Result<keyring_core::Entry, keyring_core::Error> {
     keyring_core::Entry::new(KEYRING_SERVICE, key)
+}
+
+/// Reads an item, moving it over first when only an older build has stored it.
+fn read_keyring(
+    key: &str,
+    read: impl Fn(&keyring_core::Entry) -> std::result::Result<String, keyring_core::Error>,
+) -> std::result::Result<String, keyring_core::Error> {
+    let entry = keyring_entry_for(key)?;
+    match read(&entry) {
+        Err(keyring_core::Error::NoEntry) => {
+            let old = keyring_core::Entry::new(OLD_KEYRING_SERVICE, key)?;
+            let value = read(&old)?;
+            entry.set_secret(&old.get_secret()?)?;
+            // Left behind, it is only unused: the new item is read first.
+            let _ = old.delete_credential();
+            Ok(value)
+        }
+        result => result,
+    }
+}
+
+/// Deletes an item, and the one an older build stored: it would come back.
+fn clear_keyring(key: &str) -> std::result::Result<(), keyring_core::Error> {
+    match keyring_core::Entry::new(OLD_KEYRING_SERVICE, key)?.delete_credential() {
+        Ok(()) | Err(keyring_core::Error::NoEntry) => {}
+        Err(err) => return Err(err),
+    }
+    keyring_entry_for(key)?.delete_credential()
 }
 
 // Windows Credential Manager caps generic credential blobs at 2,560 bytes.
@@ -747,9 +777,36 @@ fn get_secure_item_value(
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_windows_secure_item_value, encode_windows_secure_item_value,
-        WINDOWS_SECURE_ITEM_PREFIX,
+        clear_keyring, decode_windows_secure_item_value, encode_windows_secure_item_value,
+        read_keyring, KEYRING_SERVICE, OLD_KEYRING_SERVICE, WINDOWS_SECURE_ITEM_PREFIX,
     };
+
+    #[test]
+    fn items_of_older_builds_move_to_klibs_own_service() {
+        keyring_core::set_default_store(keyring_core::mock::Store::new().unwrap());
+        let read = |key: &str| read_keyring(key, |entry| entry.get_password());
+        let entry = |service: &str, key: &str| keyring_core::Entry::new(service, key).unwrap();
+
+        entry(OLD_KEYRING_SERVICE, "drive")
+            .set_password("token")
+            .unwrap();
+        assert_eq!(read("drive").unwrap(), "token");
+        assert_eq!(
+            entry(KEYRING_SERVICE, "drive").get_password().unwrap(),
+            "token"
+        );
+        assert!(matches!(
+            entry(OLD_KEYRING_SERVICE, "drive").get_password(),
+            Err(keyring_core::Error::NoEntry)
+        ));
+
+        // Signing out removes both, so that the old one can't come back.
+        entry(OLD_KEYRING_SERVICE, "drive")
+            .set_password("older")
+            .unwrap();
+        clear_keyring("drive").unwrap();
+        assert!(matches!(read("drive"), Err(keyring_core::Error::NoEntry)));
+    }
 
     #[test]
     fn windows_secure_item_uses_utf8_without_losing_round_trip_fidelity() {

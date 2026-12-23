@@ -5,7 +5,7 @@ import { convertToEpubWithWorker } from '@/services/send/conversion/conversionWo
 import { getClipOptions } from '@/services/send/clipOptions';
 import { ingestFile } from '@/services/ingestService';
 import { isTauriAppPlatform } from '@/services/environment';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import { stubTranslation as _ } from '@/utils/misc';
 import type { AppService } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
@@ -63,7 +63,7 @@ export async function openFeedArticle(params: OpenFeedArticleParams): Promise<Bo
     {
       file: converted.file,
       books,
-      groupId: md5Fingerprint(feed.title),
+      groupId: groupFingerprint(feed.title),
       groupName: feed.title,
       forceUpload: true,
     },

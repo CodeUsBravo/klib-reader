@@ -92,8 +92,14 @@ export const useProgressAutoSave = (bookKey: string) => {
   // covers webview teardown / reload. In-memory config is already current here:
   // FoliateViewer commits the relocate synchronously once the page is hidden.
   useEffect(() => {
-    const flush = () => {
-      void persistProgressRef.current();
+    const flush = async () => {
+      try {
+        await persistProgressRef.current();
+        // The shelf's copy of the progress may wait minutes for its save.
+        await flushPendingLibrarySave();
+      } catch (error) {
+        console.warn('Could not save the progress in the background:', error);
+      }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flush();

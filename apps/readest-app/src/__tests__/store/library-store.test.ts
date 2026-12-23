@@ -646,6 +646,24 @@ describe('libraryStore', () => {
       expect(saveLibraryBooks.mock.calls.length).toBeLessThanOrEqual(2);
     });
 
+    // Files take different times to delete, so the books are ready one by one.
+    test('books ready moments apart share a save', async () => {
+      const hashes = Array.from({ length: 20 }, (_, i) => `h${i}`);
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      useLibraryStore.getState().setLibrary(hashes.map((hash) => makeBook({ hash })));
+
+      await Promise.all(
+        hashes.map(async (hash, i) => {
+          await new Promise((resolve) => setTimeout(resolve, i * 5));
+          await updateBookTogether(envConfig, makeBook({ hash, deletedAt: 5 }));
+        }),
+      );
+
+      expect(useLibraryStore.getState().visibleLibrary).toEqual([]);
+      expect(saveLibraryBooks).toHaveBeenCalledOnce();
+    });
+
     test('a group keeps its id without computing it for every book on every change', () => {
       const books = Array.from({ length: 100 }, (_, i) =>
         makeBook({ hash: `h${i}`, groupName: `Shelf ${i % 4}/Author ${i % 4}` }),

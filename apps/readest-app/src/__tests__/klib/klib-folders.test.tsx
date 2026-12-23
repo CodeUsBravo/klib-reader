@@ -28,6 +28,10 @@ vi.mock('@/hooks/useTranslation', () => ({
 
 const { KLibSidebar } = await import('@/app/library/components/KLibMainMenu');
 
+// The sidebar is for wide screens.
+const matchMedia = window.matchMedia;
+window.matchMedia = (query) => ({ ...matchMedia(query), matches: true });
+
 const DOWNLOADS = '/storage/emulated/0/Download';
 
 const book = (hash: string, filePath?: string): Book =>

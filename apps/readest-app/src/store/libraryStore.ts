@@ -4,7 +4,7 @@ import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
 import type { AppService } from '@/types/system';
 import { createCoalescedRunner } from '@/utils/concurrency';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import { isMainAppWindow } from '@/utils/window';
 
 interface LibraryState {
@@ -36,6 +36,7 @@ interface LibraryState {
   setCheckLastOpenBooks: (check: boolean) => void;
   setCheckPendingLaunchLink: (check: boolean) => void;
   setLibrary: (books: Book[]) => void;
+  moveBookToFront: (book: Book) => void;
   setBookCoverThumbnail: (hash: string, coverHash: string | null, url: string) => void;
   // The third parameter is required (no `?`) so a future caller cannot
   // accidentally clear `readingStatus` by omitting it. Pass the desired final
@@ -57,7 +58,7 @@ interface LibraryState {
   rebuildHashIndex: () => void;
   addGroup: (name: string) => BookGroupType;
   getGroups: () => BookGroupType[];
-  getGroupId: (path: string) => string | undefined;
+  getGroupId: (path: string) => string;
   getGroupName: (id: string) => string | undefined;
   getParentPath: (path: string) => string | undefined;
   getGroupsByParent: (parentPath?: string) => BookGroupType[];
@@ -70,17 +71,6 @@ function buildHashIndex(books: Book[]): Map<string, number> {
   }
   return index;
 }
-
-// Group ids by name: they are looked up for every book on every library change.
-const groupIds = new Map<string, string>();
-const getGroupNameId = (name: string): string => {
-  let id = groupIds.get(name);
-  if (!id) {
-    id = md5Fingerprint(name);
-    groupIds.set(name, id);
-  }
-  return id;
-};
 
 // Each save writes the whole library, so changes made side by side share one.
 const saveLibrary = createCoalescedRunner((appService: AppService) =>
@@ -139,6 +129,20 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       coverThumbnails,
     });
     get().refreshGroups();
+  },
+
+  // Runs about once a second while reading, so it leaves out what setLibrary
+  // works out for every book: the groups and covers stay the same.
+  moveBookToFront: (book) => {
+    const { library, hashIndex } = get();
+    const idx = hashIndex.get(book.hash);
+    if (idx === undefined) return;
+    const books = [book, ...library.slice(0, idx), ...library.slice(idx + 1)];
+    set({
+      library: books,
+      hashIndex: idx === 0 ? hashIndex : buildHashIndex(books),
+      visibleLibrary: books.filter((b) => !b.deletedAt),
+    });
   },
 
   setBookCoverThumbnail: (hash, coverHash, url) => {
@@ -262,11 +266,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     library.forEach((book) => {
       if (book.groupName && book.groupName !== BOOK_UNGROUPED_NAME && !book.deletedAt) {
-        groups[getGroupNameId(book.groupName)] = book.groupName;
+        groups[groupFingerprint(book.groupName)] = book.groupName;
         let nextSlashIndex = book.groupName.indexOf('/', 0);
         while (nextSlashIndex > 0) {
           const groupName = book.groupName.substring(0, nextSlashIndex);
-          groups[getGroupNameId(groupName)] = groupName;
+          groups[groupFingerprint(groupName)] = groupName;
           nextSlashIndex = book.groupName.indexOf('/', nextSlashIndex + 1);
         }
       }
@@ -281,7 +285,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       throw new Error('Group name cannot be empty');
     }
 
-    const id = md5Fingerprint(trimmedName);
+    const id = groupFingerprint(trimmedName);
     const { groups } = get();
 
     set({ groups: { ...groups, [id]: trimmedName } });
@@ -296,16 +300,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 
-  getGroupId: (path: string) => {
-    const { groups } = get();
-
-    const directId = Object.entries(groups).find(([_, name]) => name === path)?.[0];
-    if (directId) {
-      return directId;
-    }
-
-    return md5Fingerprint(path);
-  },
+  getGroupId: (path: string) => groupFingerprint(path),
 
   getGroupName: (id: string) => {
     return get().groups[id];
@@ -331,9 +326,16 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 }));
 
 const changedTogether: Book[] = [];
-const commitChangedTogether = createCoalescedRunner((envConfig: EnvConfigType) =>
-  useLibraryStore.getState().updateBooks(envConfig, changedTogether.splice(0)),
-);
+const commitChangedTogether = createCoalescedRunner(async (envConfig: EnvConfigType) => {
+  // Books changed side by side are ready moments apart. Without the wait the
+  // first of them got a save of its own, which the others then waited for.
+  let ready = 0;
+  while (changedTogether.length > ready) {
+    ready = changedTogether.length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await useLibraryStore.getState().updateBooks(envConfig, changedTogether.splice(0));
+});
 
 /**
  * `updateBook` for a book changed beside many others, as when a selection is

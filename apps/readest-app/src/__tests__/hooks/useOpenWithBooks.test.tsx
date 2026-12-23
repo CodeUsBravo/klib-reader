@@ -97,6 +97,18 @@ describe('useOpenWithBooks non-iOS file URL ingress', () => {
   });
 });
 
+describe('useOpenWithBooks app links', () => {
+  test.each(['klibreader://book/abc', 'readest://book/abc'])('leaves %s alone', async (link) => {
+    renderHook(() => useOpenWithBooks());
+    act(() => {
+      eventDispatcher.dispatch('app-incoming-url', { urls: [link] });
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(h.navigateToLibrary).not.toHaveBeenCalled();
+    expect(window.OPEN_WITH_FILES).toBeUndefined();
+  });
+});
+
 // #8019: Android "Open with Readest" with Auto Import off opens the file
 // without importing it. A reader that is already showing the last book (the
 // app was left on it, or "open last books" mounted it on a cold start) must

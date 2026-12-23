@@ -1455,6 +1455,7 @@ export class FileSyncEngine {
             updatedAt: Date.now(),
             uploadedHashes: merged.uploadedHashes,
             emptyDirs: merged.emptyDirs,
+            klib: true,
           };
           await this.pushLibraryIndex(newIndex);
           // Our own push changed the remote etag; drop the cached snapshot so

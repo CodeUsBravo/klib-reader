@@ -4,7 +4,7 @@
  * so the lists are saved and synced (Google Drive, WebDAV…) like any other tag.
  */
 import type { Book } from '@/types/book';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 import { applyBookTagEdits } from './libraryUtils';
 
 export const KLIB_LIST_TAGS = {
@@ -29,7 +29,7 @@ export const withKLibList = (book: Book, list: KLibList, add: boolean): Book => 
 
 /** Library address of a list (the library's tag group for its tag). */
 export const klibListParams = (list: KLibList): string =>
-  `groupBy=tag&group=${md5Fingerprint(`tag:${KLIB_LIST_TAGS[list]}`)}&shelf=default`;
+  `groupBy=tag&group=${groupFingerprint(`tag:${KLIB_LIST_TAGS[list]}`)}&shelf=default`;
 
 export const klibListGroupId = (list: KLibList): string =>
-  md5Fingerprint(`tag:${KLIB_LIST_TAGS[list]}`);
+  groupFingerprint(`tag:${KLIB_LIST_TAGS[list]}`);

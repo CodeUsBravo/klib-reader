@@ -77,6 +77,13 @@ export interface FileSyncProvider {
   ensureDir(paths: string[]): Promise<void>;
   /** Recursively delete a directory subtree. A missing dir is success. */
   deleteDir(path: string): Promise<void>;
+  /**
+   * KLib Reader, optional: rename a directory with everything in it. Nothing
+   * happens when `from` is missing or `to` is there already.
+   */
+  renameDir?(from: string, to: string): Promise<void>;
+  /** KLib Reader, optional: move a directory to the storage's trash. */
+  trashDir?(path: string): Promise<void>;
 
   /**
    * Optional streaming upload: PUT `localPath`'s bytes to `remotePath`

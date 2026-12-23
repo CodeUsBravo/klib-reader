@@ -82,7 +82,6 @@ const GroupItem: React.FC<GroupItemProps> = ({
   };
 
   useEffect(() => {
-    checkScrollArrows();
     if (mode === 'list' && scrollContainerRef.current) {
       const container = scrollContainerRef.current;
       setTimeout(() => {
@@ -90,8 +89,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
         container.scrollLeft = 0;
       }, 0);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, group.books.length, scrollContainerRef.current]);
+  }, [mode, group.books.length]);
 
   const handleScroll = () => {
     checkScrollArrows();
@@ -101,11 +99,17 @@ const GroupItem: React.FC<GroupItemProps> = ({
   handleScrollRef.current = handleScroll;
   useEffect(() => {
     const container = scrollContainerRef.current;
-    if (mode !== 'list' || !container || typeof ResizeObserver === 'undefined') return;
+    if (mode !== 'list' || !container) return;
+    if (typeof ResizeObserver === 'undefined') {
+      handleScrollRef.current();
+      return;
+    }
+    // It reports the first size too, once the page is laid out. Asking for the
+    // size here lays out the whole page again for every row that comes into view.
     const observer = new ResizeObserver(() => handleScrollRef.current());
     observer.observe(container);
     return () => observer.disconnect();
-  }, [mode]);
+  }, [mode, group.books.length]);
 
   const [firstCover, lastCover] = mode === 'list' ? coverRange : [0, 4];
   const coversAfter = mode === 'list' ? group.books.length - lastCover : 0;

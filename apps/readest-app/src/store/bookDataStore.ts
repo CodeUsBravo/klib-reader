@@ -19,8 +19,8 @@ import { useLibraryStore } from './libraryStore';
 // session — directly responsible for the swipe jank the user is reporting
 // (touchmove gets queued behind IPC processing).
 //
-// The library array itself is updated immutably via setLibrary on every save
-// (see `setLibrary(newLibrary)` below) so in-memory state and zustand
+// The library array itself is updated immutably on every save
+// (see `moveBookToFront` below) so in-memory state and zustand
 // subscribers see the change immediately. Disk persistence can be deferred:
 // progress is also stored in each book's own config.json (which we still
 // write every time), so even if the app dies between throttle ticks the
@@ -30,8 +30,11 @@ import { useLibraryStore } from './libraryStore';
 // LIBRARY_SAVE_THROTTLE_MS=30s: long enough to collapse a swipe burst into a
 // single IPC, short enough that a user who closes the book within half a
 // minute still sees the shelf update without a follow-up flush. Force-flush
-// happens via flushPendingLibrarySave() on hook unmount + window blur.
+// happens via flushPendingLibrarySave() on hook unmount and when the app goes
+// to the background. The write takes longer the more books there are, and pages
+// can't turn meanwhile, so above 1,000 books it also comes less often.
 const LIBRARY_SAVE_THROTTLE_MS = 30_000;
+const LIBRARY_SAVE_THROTTLE_MS_PER_BOOK = 30;
 let librarySaveTimeoutId: ReturnType<typeof setTimeout> | null = null;
 type LibrarySaver = Pick<AppService, 'saveLibraryBooks'>;
 let librarySaveAppService: LibrarySaver | null = null;
@@ -59,14 +62,18 @@ const saveLibraryAfterReading = (appService: LibrarySaver) => {
 const scheduleLibrarySave = (appService: LibrarySaver) => {
   librarySaveAppService = appService;
   if (librarySaveTimeoutId != null) return;
-  librarySaveTimeoutId = setTimeout(() => {
-    librarySaveTimeoutId = null;
-    const svc = librarySaveAppService;
-    if (!svc) return;
-    saveLibraryAfterReading(svc).catch((err) => {
-      console.warn('Throttled library save failed:', err);
-    });
-  }, LIBRARY_SAVE_THROTTLE_MS);
+  const { library } = useLibraryStore.getState();
+  librarySaveTimeoutId = setTimeout(
+    () => {
+      librarySaveTimeoutId = null;
+      const svc = librarySaveAppService;
+      if (!svc) return;
+      saveLibraryAfterReading(svc).catch((err) => {
+        console.warn('Throttled library save failed:', err);
+      });
+    },
+    Math.max(LIBRARY_SAVE_THROTTLE_MS, library.length * LIBRARY_SAVE_THROTTLE_MS_PER_BOOK),
+  );
 };
 export const flushPendingLibrarySave = async () => {
   if (librarySaveTimeoutId == null || !librarySaveAppService) return;
@@ -168,7 +175,7 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     settings: SystemSettings,
   ) => {
     const appService = await envConfig.getAppService();
-    const { library, hashIndex, setLibrary } = useLibraryStore.getState();
+    const { library, hashIndex, moveBookToFront } = useLibraryStore.getState();
     const hash = bookKey.split('-')[0]!;
     const idx = hashIndex.get(hash);
     const now = Date.now();
@@ -184,7 +191,7 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
     // Immutably move the book to the front of the library with updated
     // progress and timestamps. We do NOT mutate the existing book object or
     // the existing library array — Zustand subscribers see fresh references
-    // and the visibleLibrary cache stays in sync via setLibrary's full update.
+    // and the visibleLibrary cache stays in sync.
     const original = library[idx]!;
     const updatedBook: Book = {
       ...original,
@@ -192,11 +199,10 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
       updatedAt: now,
       downloadedAt: original.downloadedAt || now,
     };
-    const newLibrary = [updatedBook, ...library.slice(0, idx), ...library.slice(idx + 1)];
     // Before the stamped row is in the library, where a save another open book
     // scheduled can pick it up.
     readSinceLibrarySave.add(hash);
-    setLibrary(newLibrary);
+    moveBookToFront(updatedBook);
 
     // Refresh updatedAt immutably via the store rather than mutating the
     // caller-provided object. This notifies Zustand subscribers and works
