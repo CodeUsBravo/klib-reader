@@ -42,9 +42,20 @@ export const getBookFolders = (book: Book, roots: readonly string[] = watchedRoo
   return folders;
 };
 
+let ownFolder = '';
+
+/**
+ * KLib's own folder on iPhone. Its address ends in "Documents", but Files and
+ * Apple Devices show it under the app's name, so KLib does too.
+ */
+export const setKLibOwnFolder = (folder: string | null): void => {
+  ownFolder = folder ? normalizeFolder(folder) : '';
+};
+
 /** A folder's name as shown: its last part ("Download"). */
 export const folderDisplayName = (folder: string): string => {
   const normalized = normalizeFolder(folder);
+  if (normalized && normalized === ownFolder) return 'KLib Reader';
   return normalized.slice(normalized.lastIndexOf('/') + 1) || normalized;
 };
 

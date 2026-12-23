@@ -22,6 +22,7 @@ import {
   appConfigDir,
   appCacheDir,
   appLogDir,
+  documentDir,
   tempDir,
 } from '@tauri-apps/api/path';
 import { type as osType } from '@tauri-apps/plugin-os';
@@ -70,6 +71,8 @@ import {
 import { DatabaseOpts, DatabaseService } from '@/types/database';
 import { SchemaType } from '@/services/database/migrate';
 import { KLIB_UPDATER_ENABLED } from '@/klib';
+import type { SystemSettings } from '@/types/settings';
+import { klibContainerId, moveKLibBooks, moveKLibSettings } from './klib/iosContainer';
 import {
   DATA_SUBDIR,
   LOCAL_BOOKS_SUBDIR,
@@ -632,6 +635,7 @@ export class NativeAppService extends BaseAppService {
   private coverThumbnailDir?: string;
   private pendingCoverThumbnailRequests = new Map<string, CoverThumbnailRequest>();
   private coverThumbnailFlushScheduled = false;
+  private klibContainers: string[] = [];
 
   constructor(customRootDir?: string) {
     super();
@@ -769,11 +773,25 @@ export class NativeAppService extends BaseAppService {
     });
   }
 
+  // KLib Reader: iOS moves the app's storage when the app is installed again
+  // (services/klib/iosContainer.ts). `init` loads the settings before anything
+  // loads the library, so the ids are known by then.
+  override async loadSettings(): Promise<SystemSettings> {
+    const settings = await super.loadSettings();
+    if (this.isIOSApp) {
+      const current = klibContainerId(await documentDir());
+      if (current && moveKLibSettings(settings, current)) await this.saveSettings(settings);
+      this.klibContainers = settings.klibContainers ?? [];
+    }
+    return settings;
+  }
+
   override async loadLibraryBooks(): Promise<Book[]> {
     const [books, cacheDir] = await Promise.all([
       super.loadLibraryBooks(),
       this.fs.getPrefix('Cache'),
     ]);
+    moveKLibBooks(books, this.klibContainers);
     this.coverThumbnailDir = `${cacheDir}/${COVER_THUMBNAIL_CACHE_DIR}`;
     return books;
   }

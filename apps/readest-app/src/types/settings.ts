@@ -620,6 +620,11 @@ export interface SystemSettings {
   klibCopyFolder?: string;
   /** KLib Reader: folders added to the Folder Manager's places. Per device. */
   klibFolderPlaces?: string[];
+  /**
+   * KLib Reader on iPhone: the ids iOS has given the app's storage, the current
+   * one last (services/klib/iosContainer.ts). Per device.
+   */
+  klibContainers?: string[];
   hardwarePageTurner: HardwarePageTurnerSettings;
   /**
    * Replay a connected controller's buttons and sticks as key events in the
