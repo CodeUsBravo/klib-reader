@@ -6,8 +6,9 @@
  * - Extra files of one book. The library already folds a file it has seen into
  *   the book it belongs to and remembers its path (`book.altFilePaths`), or
  *   keeps its own copy of it (`book.klibKeptCopies`), so the extra files are
- *   known without searching the device. Each is compared with the file KLib
- *   reads: the same bytes, or another version of the book.
+ *   known without searching the device. Only a copy KLib made of a book before
+ *   it was read from a folder has to be looked for, in KLib's own folder. Each
+ *   is compared with the book's file: the same bytes, or another version.
  * - Books with the same title and author: another format, or another edition.
  *
  * Books are grouped by a key in one pass, and only the files of books already
@@ -40,10 +41,12 @@ export interface KLibCopy {
   path: string | null;
   /** In KLib's own Books folder, not in one of the reader's. */
   own: boolean;
-  /** An extra file, not the one KLib reads. */
+  /** An extra file, not the one the library names. */
   extra: boolean;
-  /** An extra file with the same bytes as the one KLib reads. */
+  /** An extra file with the same bytes as the one the library names. */
   identical: boolean;
+  /** The file KLib opens: its own copy of the book comes before one in a folder. */
+  opened: boolean;
   /** Bytes; null when the book isn't on this device. */
   size: number | null;
   /** Quotes, notes and bookmarks in the book. */
@@ -66,6 +69,11 @@ export interface KLibDuplicatesReader {
   /** Opens the file KLib reads a book from. */
   openBook(book: Book): Promise<File>;
   getBookFileSize(book: Book): Promise<number | null>;
+  /**
+   * The copies KLib has in its own Books folder of books it knows in one of the
+   * reader's folders: made before, and left there. By the book's hash.
+   */
+  findOwnCopies(books: Book[]): Promise<Map<string, string>>;
   loadNotes(book: Book): Promise<BookNote[] | undefined>;
 }
 
@@ -393,11 +401,28 @@ export const findKLibDuplicates = async (
       ),
     );
   }
+  const listed = new Set(groups.flatMap((group) => group.books));
+  const inFolder = live.filter(
+    (book) =>
+      klibBookLocalFile(book) &&
+      book.format !== 'AUDIO' &&
+      (!only || listed.has(book) || only(klibCopyKey(mainFileOf(book), ignoreCase))),
+  );
+  const ownCopies = inFolder.length
+    ? await reader.findOwnCopies(inFolder)
+    : new Map<string, string>();
+  for (const book of inFolder) {
+    const path = ownCopies.get(book.hash);
+    if (!path) continue;
+    extraFiles.set(book, [...(extraFiles.get(book) ?? []), { path, own: true }]);
+    if (!listed.has(book)) groups.push({ books: [book], sure: true });
+  }
 
   const copiesOf = async (book: Book): Promise<KLibCopy[]> => {
     const main = mainFileOf(book);
-    const [size, notes] = await Promise.all([
-      reader.getBookFileSize(book).catch(() => null),
+    const extras = extraFiles.get(book);
+    const [read, notes] = await Promise.all([
+      extras ? sampleOf(reader, main) : null,
       reader.loadNotes(book).catch(() => undefined),
     ]);
     const current: KLibCopy = {
@@ -405,13 +430,15 @@ export const findKLibDuplicates = async (
       ...main,
       extra: false,
       identical: false,
-      size,
+      opened: ownCopies.get(book.hash) !== getLocalBookFilename(book),
+      size: read ? read.size : await reader.getBookFileSize(book).catch(() => null),
       notes: (notes ?? []).filter(isShownNote).length,
     };
-    const extras = extraFiles.get(book);
     // A book that isn't on this device has no file to compare with.
-    const read = extras && size !== null ? await sampleOf(reader, main) : null;
-    if (!extras || !read) return [current];
+    if (!extras || !read) {
+      // The file in the folder is gone, and KLib opens its own copy instead.
+      return [ownCopies.has(book.hash) ? { ...current, path: null, own: true } : current];
+    }
     const copies = [current];
     for (const extra of extras) {
       const file = await sampleOf(reader, { book, ...extra });
@@ -423,6 +450,7 @@ export const findKLibDuplicates = async (
         id: `${book.hash}|${extra.path}`,
         extra: true,
         identical: file.size === read.size && file.sample === read.sample,
+        opened: !current.opened && extra.path === ownCopies.get(book.hash),
         size: file.size,
       });
     }
@@ -679,18 +707,22 @@ export const removeKLibCopies = async (
   for (const item of plan.staying) {
     const { hash } = item.book;
     const { path, own, extra, identical } = item.keep;
+    // KLib's own copy of this very file: it needs no import, only that the
+    // library no longer names the one in the folder.
+    const isSameBook = own && !!path && hashOfOwnPath(path) === hash;
     try {
       const book = before.get(hash);
       if (!book) throw new Error('The book is gone');
       if (path && !own) await prepare(path);
-      if (extra && path && identical && !own) {
+      const takes = extra && !isSameBook && (own || !identical);
+      if (extra && path && !takes) {
         const main = item.copies.find((copy) => !copy.extra)!;
-        await checkIdentical({ ...main, book }, item.keep);
+        if (identical) await checkIdentical({ ...main, book }, item.keep);
         const others = (book.altFilePaths ?? []).filter((alt) => keyOf(alt) !== keyOf(path));
         const altFilePaths = [...(main.path ? [main.path] : []), ...others];
-        switched.push({ ...book, filePath: path, altFilePaths });
+        switched.push({ ...book, filePath: own ? undefined : path, altFilePaths });
       }
-      hashes.set(item, extra && (own || !identical) ? await takeVersion(book, item.keep) : hash);
+      hashes.set(item, takes ? await takeVersion(book, item.keep) : hash);
     } catch (error) {
       console.warn('KLib: could not switch to the kept file', path, error);
     }
@@ -705,24 +737,31 @@ export const removeKLibCopies = async (
   }
 
   /** Where a copy in KLib's own folder is, now that the kept one is the book's file. */
-  const ownPathOf = (copy: KLibCopy, hash: string): string => {
+  const ownPathOf = (copy: KLibCopy, keep: KLibCopy, hash: string): string => {
     const own = live.get(hash)!;
     if (!copy.extra && hash === copy.book.hash) return getLocalBookFilename(own);
     const path = copy.extra
       ? copy.path
       : own.klibKeptCopies?.find((kept) => hashOfOwnPath(kept) === copy.book.hash);
     if (!path) throw new Error("KLib's own copy is gone");
-    // A sync can have brought that file's own book back.
-    if (live.has(hashOfOwnPath(path))) throw new Error('A book reads this file');
+    // KLib opens its own copy first, so it goes only once the book has the kept
+    // file. Another book's: a sync can have brought that one back.
+    const isRead =
+      hashOfOwnPath(path) === hash
+        ? !keep.path || keyOf(klibBookLocalFile(own) ?? '') !== keyOf(keep.path)
+        : live.has(hashOfOwnPath(path));
+    if (isRead) throw new Error('A book reads this file');
     return path;
   };
   const deleteOwnCopy = async (copy: KLibCopy, keep: KLibCopy, hash: string) => {
-    const path = ownPathOf(copy, hash);
+    const path = ownPathOf(copy, keep, hash);
     // One file under two names, when the reader's folder is KLib's own.
     if (keep.path && !keep.own && keyOf(`${tools.ownFolder}/${path}`) === keyOf(keep.path)) {
       throw new Error('This is the kept file');
     }
-    await checkThere([{ ...copy, path }, keep]);
+    const file = { ...copy, path };
+    await checkThere([file, keep]);
+    if (copy.identical && (!keep.extra || keep.identical)) await checkIdentical(keep, file);
     await tools.deleteOwnFile(path);
     goneOwn.add(path);
   };
