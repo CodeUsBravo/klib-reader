@@ -1,307 +1,261 @@
 <div align="center">
-  <a href="https://readest.com?utm_source=github&utm_medium=referral&utm_campaign=readme" target="_blank">
-    <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />
-  </a>
-  <h1>Readest</h1>
-  <br>
+  <img src="./apps/readest-app/public/icon.png" alt="KLib Reader icon: an open book with a K" width="128" />
+  <h1>KLib Reader</h1>
 
-[Readest][link-website] is an open-source ebook reader designed for immersive and deep reading experiences. Built as a modern rewrite of [Foliate](https://github.com/johnfactotum/foliate), it leverages [Next.js 16](https://github.com/vercel/next.js) and [Tauri v2](https://github.com/tauri-apps/tauri) to deliver a smooth, cross-platform experience across macOS, Windows, Linux, Android, iOS, and the Web.
+**A free, open source reader for ebooks, comics, PDFs and audiobooks, with no account and no paid plan.**
 
-[![Website][badge-website]][link-website]
-[![Web App][badge-web-app]][link-web-readest]
-[![OS][badge-platforms]][link-website]
-<br>
-[![Discord][badge-discord]][link-discord]
-[![Reddit][badge-reddit]][link-reddit]
-[![AGPL Licence][badge-license]](LICENSE)
-[![Language Coverage][badge-language-coverage]][link-locales]
-[![Donate][badge-donate]][link-donate]
-[![Latest release][badge-release]][link-gh-releases]
-[![Last commit][badge-last-commit]][link-gh-commits]
-[![Commits][badge-commit-activity]][link-gh-pulse]
-[![][badge-hellogithub]][link-hellogithub]
-[![Ask DeepWiki][badge-deepwiki]][link-deepwiki]
+Android · Windows · Linux · Web (run it yourself)
+
+[**Download**][releases] · [What changed in each build](./KLIB_CHANGELOG.md) · [AGPL-3.0](./LICENSE)
 
 </div>
 
 <p align="center">
   <a href="#features">Features</a> •
-  <a href="#planned-features">Planned Features</a> •
   <a href="#screenshots">Screenshots</a> •
-  <a href="#downloads">Downloads</a> •
-  <a href="#documentation">Documentation</a> •
-  <a href="#getting-started">Getting Started</a> •
+  <a href="#install">Install</a> •
+  <a href="#moving-from-readera">Moving from ReadEra</a> •
+  <a href="#sync-and-privacy">Sync and privacy</a> •
+  <a href="#build-from-source">Build from source</a> •
   <a href="#troubleshooting">Troubleshooting</a> •
-  <a href="#support">Support</a> •
-  <a href="#license">License</a>
+  <a href="#credits-and-license">Credits and license</a>
 </p>
 
-<div align="center">
-  <a href="https://readest.com" target="_blank">
-    <img src="./data/screenshots/landing_all_platforms.png" alt="Readest Banner" width="100%" />
-  </a>
-</div>
+![KLib Reader's library on a computer and on a phone](./data/screenshots/klib/overview.png)
+
+KLib Reader is made for people who keep their books as files in their own folders. It reads them where they are, keeps books and audiobooks in separate libraries, and can bring your reading positions, quotes and notes over from ReadEra.
+
+KLib Reader is based on [Readest][readest], but it is a separate project. The Readest team doesn't make or support it, and it doesn't use their servers. See [Credits and license](#credits-and-license).
+
+> [!NOTE]
+> The builds so far are test builds, marked "Pre-release". The first full release will be 1.0.0. The [change record](./KLIB_CHANGELOG.md) lists what was tested in each build and what is still open.
 
 ## Features
 
+### KLib's own features
 
-| **Feature**                                | **Description**                                                                                                        |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| **Multi-Format Support**                   | Support EPUB, PDF, MOBI, KF8 (AZW3), FB2, CBZ, TXT, HTML, MD (Markdown)                                                                      |
-| **Scroll/Page View Modes**                 | Switch between scrolling or paginated reading modes.                                                                   |
-| **Full-Text Search**                       | Search inside a book or across the current library shelf to find relevant sections.                                    |
-| **Annotations and Highlighting**           | Add highlights, bookmarks, and notes to enhance your reading experience and use instant mode for quicker interactions. |
-| **Dictionary/Wikipedia Lookup**            | Look up words with built-in sources or import local packs, including Yomitan ZIP/RDICT, from Settings → Custom Dictionaries. |
-| **[Parallel Read][link-parallel-read]**    | Read two books or documents simultaneously in a split-screen view.                                                     |
-| **Customize Font and Layout**              | Adjust font, layout, theme mode, and theme colors for a personalized experience.                                       |
-| **Code Syntax Highlighting**               | Read software manuals with rich coloring of code examples.                                                             |
-| **File Association and Open With**         | Quickly open files in Readest in your file browser with one-click.                                                     |
-| **Library Management**                     | Organize, sort, and manage your entire ebook library.                                                                  |
-| **OPDS/Calibre Integration**               | Integrate OPDS/Calibre to access online libraries and catalogs.                                                        |
-| **Web Page Clipping**                      | Open websites, sign in, and clip pages with **From Web Browser**. **From Web Novel** can reuse your browser session to import selected chapters and their images. |
-| **Translate with DeepL and Yandex**        | From a single sentence to the entire book—translate instantly.                                                         |
-| **Audiobook Support**                      | Extend functionality to play and manage audiobooks.                                                        |
-| **Text-to-Speech (TTS) Support**           | Enjoy smooth, multilingual narration—even within a single book.                                                        |
-| [**Read-Along Narration**][link-readalong] | Play embedded EPUB 3 Media Overlays with timed highlighting, or pair a reflowable EPUB locally with DRM-free MP3, M4A, or M4B narration. [Storyteller][link-storyteller] remains an option for generating phrase-aligned EPUBs. |
-| **Sync across Platforms**                  | Synchronize book files, reading progress, notes, and bookmarks across all supported platforms.                         |
-| [**Sync with Koreader**][link-kosync-wiki] | Synchronize reading progress, notes, and bookmarks with [Koreader][link-koreader] devices.                             |
-| **Accessibility**                          | Provides full keyboard navigation and support for screen readers such as VoiceOver, TalkBack, NVDA, and Orca.         |
-| **Visual & Focus Aids**                    | Reading ruler, paragraph-by-paragraph reading mode, and speed reading features.                                        |
+| Feature | What it does |
+| --- | --- |
+| **Reads books in place** | Import a whole folder with its subfolders. Books stay where they are, and KLib asks before it makes a copy. |
+| **More formats** | Opens Word (DOC, DOCX) and RTF files and CBR and CB7 comics, and imports the books inside ZIP, RAR and 7Z archives. |
+| **Audiobook library** | A library of its own for audiobooks, with covers, search, sorting, grouping by author or series, and bookmarks. |
+| **ReadEra import** | Brings over reading positions, quotes, notes, lists, collections, series, reviews and dictionary words from a ReadEra backup. |
+| **Quotes** | Every highlight, note and bookmark from every book on one page that you can search. |
+| **Folder Manager** | Browse your device's folders, open books, and rename, copy, move or delete files. Android, Windows and Linux only. |
+| **Find Duplicates** | Finds identical files, and the same book in other files or formats. Nothing is removed until you choose it. |
+| **Footnotes on the page** | Shows footnotes at the bottom of the page, as in a printed book. |
+| **PDF tools** | Crop Margins cuts empty borders. Split Two-Page Scans shows a scanned spread one page at a time. |
+| **Offline read-aloud voices** | Natural voices for English and European Portuguese that need no internet after one download. Speech stays clear when sped up. |
+| **Speak on Repeat** | Repeats the text you select, which helps when learning a language. |
+| **Night reading** | Tap the top-right corner of the page to switch between day and night. Extra Dim goes darker than the lowest brightness. |
+| **Reviews** | Give a book 1 to 5 stars and write down what you thought of it. |
+| **Translate in Another App** | Sends the selected text to Google Translate or another translation app. Android only. |
+| **OpenDyslexic** | The OpenDyslexic font is built in. |
 
-## Planned Features
+### More reading features
 
-<div align="right">🛠 Building  |  🔄 Planned</div>
+| Feature | What it does |
+| --- | --- |
+| **Reading views** | Read in pages or by scrolling, with your own fonts, layout and colors. Open two books side by side with Parallel Read. |
+| **Highlights and notes** | Highlight, underline, bookmark, write notes, and draw on the page by hand. |
+| **Search** | Search inside one book or across the library. |
+| **Dictionaries** | Look words up in Wiktionary, Wikipedia or dictionaries you import. Save words to a list and sync it with Anki. |
+| **Translation** | Translate a sentence or a whole book with Google, Azure or Yandex, or with your own DeepL key. |
+| **Read aloud** | Listen with the device's own voices, online voices or your own speech service. Also plays EPUBs that come with narration. |
+| **Focus aids** | Reading ruler, paragraph mode, speed reading and automatic scrolling. |
+| **Reading statistics** | Reading time, speed and a calendar of the days you read. |
+| **Online catalogs and web pages** | Browse OPDS and Calibre catalogs, follow feeds, and save web pages and web novels as books. |
+| **Other services** | Connects to KOReader sync servers, Audiobookshelf, Readwise, Hardcover, NeoDB, Notion and Obsidian. |
+| **Accessibility** | Works with the keyboard and with screen readers, and has a mode for e-ink screens. |
 
-| **Feature**                     | **Description**                                                            | |
-| ------------------------------- | -------------------------------------------------------------------------- | ------------ |
-| **AI-Powered Summarization**    | Generate summaries of books or chapters using AI for quick insights.       | 🛠           |
-| **Advanced Reading Stats**      | Track reading time, pages read, and more for detailed insights.            | 🛠           |
-| **Handwriting Annotations**     | Add support for handwriting annotations using a pen on compatible devices. | 🔄           |
+The AI features, such as X-Ray, only work with an AI model that you set up yourself in Settings.
 
-Stay tuned for continuous improvements and updates! Contributions and suggestions are always welcome—let's build the ultimate reading experience together. 😊
+### File formats
+
+| Kind | Formats |
+| --- | --- |
+| **Books** | EPUB, MOBI, AZW, AZW3 (KF8), FB2, PDF, TXT, Markdown, HTML, MHTML |
+| **Converted to EPUB on import** | DOCX, DOC, RTF |
+| **Comics** | CBZ, CBR, CB7 |
+| **Archives with books inside** | ZIP, RAR, 7Z |
+| **Audiobooks** | M4B, M4A, MP3, AAC, OGG, OPUS, FLAC, WAV |
+
+Books and audiobooks with DRM can't be opened.
 
 ## Screenshots
 
-![Annotations](./data/screenshots/annotations.png)
+![Reading Alice's Adventures in Wonderland, with highlights and notes in the side panel](./data/screenshots/klib/reader-highlights.png)
 
-![TTS](./data/screenshots/tts_speak_aloud.png)
+| Main menu | Footnotes on the page | Night |
+| :---: | :---: | :---: |
+| <img src="./data/screenshots/klib/phone-menu.png" alt="The main menu on a phone" width="250" /> | <img src="./data/screenshots/klib/phone-footnotes.png" alt="A page of Moby-Dick with its footnote at the bottom" width="250" /> | <img src="./data/screenshots/klib/phone-night.png" alt="A page of Alice's Adventures in Wonderland at night" width="250" /> |
 
-![DeepL](./data/screenshots/deepl.png)
+![The Quotes page, with quotes and notes grouped by book](./data/screenshots/klib/quotes.png)
 
-![Footnote](./data/screenshots/footnote_popover.png)
+![The audiobook library](./data/screenshots/klib/audiobooks.png)
 
-![Wikipedia](./data/screenshots/wikipedia_vertical.png)
+All pictures here were taken in the web version, which is why Downloads, Folders and Folder Manager say "App only" in the menu.
 
-![Theming Dark Mode](./data/screenshots/theming_dark_mode.png)
+## Install
 
----
+Every build is on the [Releases page][releases]. Android builds and computer builds may be listed separately, so take the newest one that has the file for your device.
 
-## Downloads
+| Device | File to download | Needs |
+| --- | --- | --- |
+| **Android** | `…_arm64.apk` | Android 8 or later, 64-bit ARM (most phones) |
+| **Windows** | `…_x64-setup.exe` | 64-bit Windows 10 or 11 |
+| **Linux: Debian, Ubuntu** | `…_amd64.deb` | 64-bit (x86_64) |
+| **Linux: Fedora** | `…_x86_64.rpm` | 64-bit (x86_64) |
+| **Linux: others** | `…_x86_64.AppImage` | 64-bit (x86_64) |
 
-### Mobile Apps
+- **Android:** open the APK on the phone. Android may ask you to allow installs from your browser or file manager. To read books in place, KLib also asks for access to all files.
+- **Windows:** the installer isn't signed, so Windows may warn you the first time. Choose **More info**, then **Run anyway**.
+- **Linux:** install the downloaded package, or make the AppImage executable and start it:
 
-<div align="center">
-  <a href="https://apps.apple.com/app/id6738622779">
-    <img alt="Download on the App Store" src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" style="height: 50px;" /></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://play.google.com/store/apps/details?id=com.bilingify.readest">
-    <img alt="Get it on Google Play" src="https://upload.wikimedia.org/wikipedia/commons/7/78/Google_Play_Store_badge_EN.svg" style="height: 50px;" /></a>
-</div>
+  ```sh
+  sudo apt install ./KLib-Reader_*_amd64.deb     # Debian, Ubuntu
+  sudo dnf install ./KLib-Reader_*_x86_64.rpm    # Fedora
+  chmod +x KLib-Reader_*_x86_64.AppImage && ./KLib-Reader_*_x86_64.AppImage
+  ```
 
-### Platform-Specific Downloads
+KLib doesn't check for updates. To update, install a newer build over the old one.
 
-- macOS / iOS / iPadOS : Search and install **Readest** on the [App Store][link-appstore], _also_ available on TestFlight for beta test (send your Apple ID to <readestapp@gmail.com> to request access).
-- Windows / Linux / Android: Visit and download **Readest** at [https://readest.com][link-website] or the [Releases on GitHub][link-gh-releases].
-- Linux users can also install [Readest on Flathub][link-flathub].
-- Web: Visit and use **Readest for Web** at [https://web.readest.com][link-web-readest].
+There is no iPhone or Mac app, and no hosted web version. You can [run the web version](#web-version) on your own computer.
 
-#### Nix
+## Moving from ReadEra
 
-> [!NOTE]
-> The Nix package supports `x86_64-linux` only. nix-darwin is not supported.
+1. In ReadEra, make a backup and copy the file to the device that has KLib.
+2. In KLib, import the folder with your books first, so that they are in the library.
+3. Press **+** in the library and choose **From ReadEra Backup**.
 
-Try it without installing. `--accept-flake-config` opts in to the project's
-binary cache; without it Nix builds the whole Rust/Tauri stack from source.
+KLib matches the backup to your books by file, then by title and author. It lists any book that it couldn't find, so that you can add it and import again.
+
+## Sync and privacy
+
+KLib has no accounts, no analytics and no server of its own. Your library stays on your device unless you turn on sync in **Settings > Integrations**.
+
+| Sync with | Good to know |
+| --- | --- |
+| **WebDAV** | Works with any WebDAV server, such as Nextcloud. |
+| **S3 storage** | Works with S3-compatible storage, such as Cloudflare R2, AWS S3 or MinIO. |
+| **Google Drive** | Only the owner of this project can sign in for now. In your own build, put your own Google client ID in [`klib.ts`](./apps/readest-app/src/klib.ts). |
+
+Reading positions, highlights and notes are synced. Turn on **Upload Book Files** to sync the books too.
+
+KLib goes online only for things like sync, translation, online voices, dictionary lookups, catalogs, and downloading fonts or voices.
+
+## Build from source
+
+You need [Node.js][node] 24, [pnpm][pnpm] and Git. On Windows, first run `git config --global core.longpaths true`.
 
 ```sh
-nix run --accept-flake-config github:readest/readest
+git clone --recurse-submodules https://github.com/CodeUsBravo/klib-reader.git
+cd klib-reader
+pnpm install
+pnpm --filter @readest/readest-app setup-vendors
 ```
 
-To install it, add the input to your `flake.nix`:
+### Web version
 
-```nix
-# Due to a limitation in how Nix fetches submodules, a regular GitHub input type will fail to evaluate.
-inputs.readest = {
-  url = "https://github.com/readest/readest.git";
-  type = "git";
-  submodules = true;
-};
+```sh
+pnpm dev-web
 ```
 
-then in `configuration.nix` add the package and the cache. The cache is needed
-here as well because a flake input's own `nixConfig` does not apply to your
-system build:
+Then open <http://localhost:3000>. A browser can't read your folders later, so the web version keeps its own copy of each book in the browser's storage.
 
-```nix
-environment.systemPackages = [
-  inputs.readest.packages.${pkgs.stdenv.hostPlatform.system}.default
-];
+### Windows and Linux
 
-nix.settings = {
-  substituters = [ "https://readest.cachix.org" ];
-  trusted-public-keys = [
-    "readest.cachix.org-1:KvKAePcZZCZB8ytFIAOGdgN3VRdmFHGRMHqMVckbt5c="
-  ];
-};
+Install [Rust][rust] and the [tools that Tauri needs][tauri-prerequisites]. On Linux, also install the packages that [`klib-desktop.yml`](./.github/workflows/klib-desktop.yml) lists in its `apt-get install` steps. Then:
+
+```sh
+pnpm tauri dev      # run the app while you work on it
+pnpm tauri build    # make the installers
 ```
 
-## Documentation
+### Builds on GitHub
 
-Guides, tutorials, and FAQs for installing and using Readest live in the official documentation:
+You can also build in your own fork, with nothing to install. Open **Actions** and choose **Run workflow** on one of these:
 
-📖 **[https://readest.com/docs][link-docs]**
+| Workflow | Makes |
+| --- | --- |
+| [KLib Desktop](./.github/workflows/klib-desktop.yml) | The Windows installer and the Linux packages |
+| [KLib Android](./.github/workflows/klib-android.yml) | The Android APK. Needs your own signing key in three repository secrets, which are named at the top of the file. |
 
-Contributor references live in the repository: [architecture](./apps/readest-app/docs/architecture.md),
-[code layout](./apps/readest-app/docs/code-layout.md), and
-[testing](./apps/readest-app/docs/testing.md).
+### Where KLib's code is
 
-## Building from Source
+KLib keeps its own code apart where it can, so that updates from the original project are easy to merge. Folder and package names inside the repository still say `readest` for the same reason.
 
-To build Readest from the latest commit, see [Getting Started](./CONTRIBUTING.md#getting-started).
+| Path | What it holds |
+| --- | --- |
+| [`apps/readest-app/src/klib.ts`](./apps/readest-app/src/klib.ts) | KLib's switches and addresses |
+| [`apps/readest-app/src/services/klib`](./apps/readest-app/src/services/klib) | Import, audiobooks, archives, PDF tools, duplicates, ReadEra |
+| [`apps/readest-app/src/components/klib`](./apps/readest-app/src/components/klib) | KLib's own screens |
+| [`apps/readest-app/src/__tests__/klib`](./apps/readest-app/src/__tests__/klib) | Tests for the above |
+| [`apps/readest-app/docs`](./apps/readest-app/docs) | Developer documentation from the original project, which still applies to most of the code |
+
+Before you commit, run the type check, the linter and the tests:
+
+```sh
+pnpm lint
+pnpm --filter @readest/readest-app test:pr:web:unit
+```
 
 ## Troubleshooting
 
-### 1. Readest Won’t Launch on Windows (Missing Edge WebView2 Runtime)
+### Nothing happens when I start KLib on Windows
 
-**Symptom**
+KLib shows its window with Microsoft Edge WebView2, which may be missing or damaged. Install the [WebView2 Runtime][webview2] from Microsoft, then start KLib again. If that doesn't help, restart the PC and install the latest Windows updates.
 
-- When you double-click readest.exe, nothing happens. No window appears, and Task Manager does not show the process.
-- This can affect both the standard installer and the portable version.
+### KLib doesn't start on Linux with Wayland
 
-**Cause**
+The Linux app needs XWayland. Run `printenv DISPLAY` in a terminal. If it prints nothing, XWayland isn't running. On Niri, install `xwayland-satellite` 0.7 or later and restart the session ([Niri's instructions][niri-xwayland]).
 
-- Microsoft Edge WebView2 Runtime is either missing, outdated, or improperly installed on your system. Readest depends on WebView2 to render the interface on Windows.
+### Where can I read more about a feature?
 
-**How to Fix**
+KLib has no guides of its own yet. [Readest's guides][readest-docs] explain the reading features that both apps share. The parts about accounts, plans and Readest Cloud don't apply to KLib.
 
-1. Check if WebView2 is installed
-   - Open “Add or Remove Programs” (a.k.a. Apps & features) on Windows. Look for “Microsoft Edge WebView2 Runtime.”
-2. Install or Update WebView2
-   - Download the WebView2 Runtime directly from Microsoft: [link](https://developer.microsoft.com/en-us/microsoft-edge/webview2?form=MA13LH).
-   - If you prefer an offline installer, download the offline package and run it as an Administrator.
-3. Re-run Readest
-   - After installing/updating WebView2, launch readest.exe again.
-   - If you still encounter problems, reboot your PC and try again.
+## Credits and license
 
-**Additional Tips**
+KLib Reader is a modified version of [Readest][readest], © Bilingify LLC, which is itself a modern rewrite of [Foliate][foliate]. KLib's changes began on 1 December 2026, and it last took in Readest's updates on 18 December 2026. Most of the reading features, and much of what makes the reader good, are the work of the [Readest contributors][readest-contributors].
 
-- If reinstalling once doesn’t work, uninstall Edge WebView2 completely, then reinstall it with Administrator privileges.
-- Verify your Windows installation has the latest updates from Microsoft.
+KLib Reader is free software. You can redistribute it and change it under the terms of the [GNU Affero General Public License](https://www.gnu.org/licenses/agpl-3.0.html), version 3 or (at your option) any later version. See [LICENSE](./LICENSE). It comes without any warranty.
 
-**Still Stuck?**
+<details>
+<summary><b>Libraries, voices and fonts</b></summary>
 
-- See Issue [readest/readest#358](https://github.com/readest/readest/issues/358) for further details, or head over to our [Discord][link-discord] server and open a support discussion with detailed logs of your environment and the steps you’ve taken.
+**Libraries**
 
-### Linux Fails to Launch on Wayland / Niri
+- [foliate-js](https://github.com/johnfactotum/foliate-js), [fflate](https://github.com/101arrowz/fflate), [daisyUI](https://github.com/saadeghi/daisyui), [marked](https://github.com/markedjs/marked), [Next.js](https://github.com/vercel/next.js), [React](https://github.com/facebook/react) and [music-metadata](https://github.com/Borewit/music-metadata): MIT
+- [Tauri](https://github.com/tauri-apps/tauri): MIT or Apache-2.0
+- [zip.js](https://github.com/gildas-lormeau/zip.js): BSD-3-Clause
+- [PDF.js](https://github.com/mozilla/pdf.js): Apache-2.0
+- [libarchive.js](https://github.com/nika-begiashvili/libarchivejs): MIT, with [libarchive](https://libarchive.org) under the BSD 2-clause license
+- [react-icons](https://github.com/react-icons/react-icons): several open source licenses
 
-Current Linux builds, including Flatpak, use CEF with an X11 window backend.
-Wayland sessions therefore need XWayland. Without a `DISPLAY`, older builds exit
-with `Runtime(CreateWindow)` before opening a window.
+**Offline voices**
 
-On Niri, install `xwayland-satellite` 0.7 or later using your distribution's package manager
-and restart your Niri session. Niri 25.08 and later can start it on demand and
-set `DISPLAY` for applications. See [Niri's XWayland setup instructions](https://niri-wm.github.io/niri/Xwayland.html).
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), which runs the voices on Android: Apache-2.0
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime), which runs them on computers and the web: MIT
+- [eSpeak NG](https://github.com/espeak-ng/espeak-ng): GPL-3.0
+- [Sonic](https://github.com/waywardgeek/sonic), whose method speeds up speech: Apache-2.0
+- Kitten (English): Apache-2.0
+- Piper Tugão (European Portuguese): trained on CC0 data from Piper's lessac voice
+- Piper Dii (European Portuguese): CC BY-NC-SA 4.0, for personal and non-commercial use only
 
-From a terminal in that session, check `printenv DISPLAY`, then launch Readest:
+**Fonts**
 
-```sh
-flatpak run com.bilingify.readest
-```
+[Bitter](https://fonts.google.com/specimen/Bitter), [Fira Code](https://fonts.google.com/specimen/Fira+Code), [Inter](https://fonts.google.com/specimen/Inter), [Literata](https://fonts.google.com/specimen/Literata), [Merriweather](https://fonts.google.com/specimen/Merriweather), [Noto Sans](https://fonts.google.com/specimen/Noto+Sans), [Open Sans](https://fonts.google.com/specimen/Open+Sans), [OpenDyslexic](https://opendyslexic.org), [PT Sans](https://fonts.google.com/specimen/PT+Sans), [PT Serif](https://fonts.google.com/specimen/PT+Serif), [Roboto](https://fonts.google.com/specimen/Roboto), [Vollkorn](https://fonts.google.com/specimen/Vollkorn), [LXGW WenKai](https://github.com/lxgw/LxgwWenKai), [MiSans](https://hyperos.mi.com/font/en/), [Source Han](https://github.com/adobe-fonts/source-han-sans/), and Chinese web fonts from the [Web Chinese Fonts Plan](https://chinese-font.netlify.app)
 
-The Flatpak already requests the X11 socket. If you have customized its sandbox
-permissions, allow that socket as well. Setting `DISPLAY` to an arbitrary value
-does not start XWayland; use the value provided by your session.
-`--ozone-platform=wayland` cannot enable native Wayland support in this runtime,
-and WebKitGTK environment variables do not affect CEF.
+</details>
 
-## Contributors
-
-Readest is open-source, and contributions are welcome! Feel free to open issues, suggest features, or submit pull requests. Please **review our [contributing guidelines](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before you start**. We also welcome you to join our [Discord][link-discord] community for either support or contributing guidance.
-
-<a href="https://github.com/readest/readest/graphs/contributors">
-  <p align="left">
-    <img width="500" src="https://contrib.rocks/image?repo=readest/readest" alt="A table of avatars from the project's contributors" />
-  </p>
-</a>
-
-## Support
-
-If Readest has been useful to you, consider supporting its development at [donate.readest.com](https://donate.readest.com), where you'll find all available donation methods, including GitHub Sponsors, PayPal, card payments, and crypto. Your contribution helps us fix bugs faster, improve performance, and keep building great features.
-
-### Sponsors
-
-<p align="center">
-  <a title="Browser testing via TestMu AI" href="https://www.testmuai.com/?utm_medium=sponsor&utm_source=readest" target="_blank">
-    <img src="https://raw.githubusercontent.com/readest/readest/refs/heads/main/data/sponsors/testmu-ai-logo.png" style="vertical-align: middle;" width="250" />
-  </a>
-</p>
-
-## License
-
-Readest is free software: you can redistribute it and/or modify it under the terms of the [GNU Affero General Public License](https://www.gnu.org/licenses/agpl-3.0.html) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See the [LICENSE](LICENSE) file for details.
-
-The following libraries and frameworks are used in this software:
-
-- [foliate-js](https://github.com/johnfactotum/foliate-js), which is MIT licensed.
-- [zip.js](https://github.com/gildas-lormeau/zip.js), which is licensed under the BSD-3-Clause license.
-- [fflate](https://github.com/101arrowz/fflate), which is MIT licensed.
-- [PDF.js](https://github.com/mozilla/pdf.js), which is licensed under Apache License 2.0.
-- [daisyUI](https://github.com/saadeghi/daisyui), which is MIT licensed.
-- [marked](https://github.com/markedjs/marked), which is MIT licensed.
-- [next.js](https://github.com/vercel/next.js), which is MIT licensed.
-- [react-icons](https://github.com/react-icons/react-icons), which has various open-source licenses.
-- [react](https://github.com/facebook/react), which is MIT licensed.
-- [tauri](https://github.com/tauri-apps/tauri), which is MIT licensed.
-
-The following fonts are utilized in this software, either bundled within the application or provided through web fonts:
-
-[Bitter](https://fonts.google.com/specimen/Bitter), [Fira Code](https://fonts.google.com/specimen/Fira+Code), [Inter](https://fonts.google.com/specimen/Inter), [Literata](https://fonts.google.com/specimen/Literata), [Merriweather](https://fonts.google.com/specimen/Merriweather), [Noto Sans](https://fonts.google.com/specimen/Noto+Sans), [Roboto](https://fonts.google.com/specimen/Roboto), [LXGW WenKai](https://github.com/lxgw/LxgwWenKai), [MiSans](https://hyperos.mi.com/font/en/), [Source Han](https://github.com/adobe-fonts/source-han-sans/), [WenQuanYi Micro Hei](http://wenq.org/wqy2/)
-
-We would also like to thank the [Web Chinese Fonts Plan](https://chinese-font.netlify.app) for offering open-source tools that enable the use of Chinese fonts on the web.
-
----
-
-<div align="center" style="color: gray;">Happy reading with Readest!</div>
-
-[badge-website]: https://img.shields.io/badge/website-readest.com-orange
-[badge-web-app]: https://img.shields.io/badge/read%20online-web.readest.com-orange
-[badge-license]: https://img.shields.io/badge/license-AGPL--3.0-teal
-[badge-release]: https://img.shields.io/github/v/release/readest/readest?color=green
-[badge-platforms]: https://img.shields.io/badge/platforms-macOS%2C%20Windows%2C%20Linux%2C%20Android%2C%20iOS%2C%20Web%2C%20PWA-green
-[badge-last-commit]: https://img.shields.io/github/last-commit/readest/readest?color=blue
-[badge-commit-activity]: https://img.shields.io/github/commit-activity/m/readest/readest?color=blue
-[badge-discord]: https://img.shields.io/discord/1314226120886976544?color=5865F2&label=discord&labelColor=black&logo=discord&logoColor=white&style=flat-square
-[badge-hellogithub]: https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=8a5b6ade2aee461a8bd94e59200682a7&claim_uid=eRLUbPOy2qZtDgw&theme=small
-[badge-donate]: https://donate.readest.com/badge.svg
-[badge-deepwiki]: https://img.shields.io/badge/Ask-DeepWiki-blue
-[badge-reddit]: https://img.shields.io/reddit/subreddit-subscribers/readest?style=flat&logo=reddit&color=F37E41
-[badge-language-coverage]: https://img.shields.io/badge/coverage-53%25%20population%20🌍-green
-[link-donate]: https://donate.readest.com/?tickers=btc%2Ceth%2Csol%2Cusdc
-[link-appstore]: https://apps.apple.com/app/apple-store/id6738622779?pt=127463130&ct=github&mt=8
-[link-website]: https://readest.com?utm_source=github&utm_medium=referral&utm_campaign=readme
-[link-flathub]: https://flathub.org/en/apps/com.bilingify.readest
-[link-web-readest]: https://web.readest.com
-[link-docs]: https://readest.com/docs
-[link-gh-releases]: https://github.com/readest/readest/releases
-[link-gh-commits]: https://github.com/readest/readest/commits/main
-[link-gh-pulse]: https://github.com/readest/readest/pulse
-[link-gh-wiki]: https://github.com/readest/readest/wiki
-[link-discord]: https://discord.gg/gntyVNk3BJ
-[link-parallel-read]: https://readest.com/#parallel-read
-[link-koreader]: https://github.com/koreader/koreader
-[link-hellogithub]: https://hellogithub.com/repository/8a5b6ade2aee461a8bd94e59200682a7
-[link-deepwiki]: https://deepwiki.com/readest/readest
-[link-locales]: https://github.com/readest/readest/tree/main/apps/readest-app/public/locales
-[link-kosync-wiki]: https://github.com/readest/readest/wiki/Sync-with-Koreader-devices
-[link-readalong]: https://github.com/readest/readest/blob/main/apps/readest-app/docs/read-along-narration.md
-[link-storyteller]: https://storyteller-platform.dev/
-[link-reddit]: https://reddit.com/r/readest/
+[releases]: https://github.com/CodeUsBravo/klib-reader/releases
+[readest]: https://github.com/readest/readest
+[readest-contributors]: https://github.com/readest/readest/graphs/contributors
+[readest-docs]: https://readest.com/docs
+[foliate]: https://github.com/johnfactotum/foliate
+[node]: https://nodejs.org
+[pnpm]: https://pnpm.io/installation
+[rust]: https://rustup.rs
+[tauri-prerequisites]: https://v2.tauri.app/start/prerequisites/
+[webview2]: https://developer.microsoft.com/en-us/microsoft-edge/webview2
+[niri-xwayland]: https://niri-wm.github.io/niri/Xwayland.html
