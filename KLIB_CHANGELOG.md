@@ -48,6 +48,14 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 
 ### Fixed
 
+- **Google Drive sync on Android could stop until the app was force-closed**
+  (reported on Android build 7). Sync requests had no time limit, so one cut off
+  when the app went to the background could wait forever and block every later
+  sync, "Sync now" included. A request that receives nothing for 30 seconds now
+  fails and is tried again on a new connection.
+- Turning a sync service off did not stop a sync that was running, so turning it
+  back on seemed to do nothing. It now stops at the next request, shows no error,
+  and syncs again when turned back on.
 - Portuguese menus called favorite books "Favoritas" (the word meant for voices)
   and used the singular "Série" for the list of series.
 - "Select all" in the library was cut off in languages where it is longer.
@@ -59,6 +67,8 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 
 ### Checks (2026-12-23)
 
+- Sync: 9 new tests that all fail on the old code; 2,438 sync, library and settings
+  tests pass. Not yet on a phone.
 - Find Duplicates: 12 new tests, most with the real import code; 7,549 related
   tests pass; both choices tried in the web version at phone and PC size with a
   stand-in for device files. Not yet on a phone or in the Windows app.
@@ -185,7 +195,8 @@ Windows app). "Before" is commit `f94b88c`, run the same day.
 
 - Google Drive sync on Android (reported 2026-12-23 on build 7): after closing the
   app during a sync, the next one sometimes does nothing, and turning Drive off
-  and on again can stop it completely. Being worked on.
+  and on again can stop it completely. Force-closing the app helps. Fixed in
+  Unreleased.
 
 ### Checks
 
