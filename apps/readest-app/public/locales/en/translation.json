@@ -213,5 +213,9 @@
   "{{count}} dictionary is unsupported and disabled_one": "{{count}} dictionary is unsupported and disabled",
   "{{count}} dictionary is unsupported and disabled_other": "{{count}} dictionaries are unsupported and disabled",
   "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete._one": "{{count}} book now has more than one file. Open Find Duplicates to choose which one to delete.",
-  "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete._other": "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete."
+  "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete._other": "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete.",
+  "Failed to export vocabulary.": "Failed to export the dictionary.",
+  "Add to Vocabulary": "Add to Dictionary",
+  "Add the selected word to the vocabulary list": "Add the selected word to your dictionary",
+  "Added to vocabulary": "Added to your dictionary"
 }

@@ -18,6 +18,45 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
+Made after commit `fb17bda`, so not in Android build 8 and Desktop build 4.
+
+### Added
+
+- **KLib in Portuguese.** The 249 entries of KLib's own texts (menus, Find
+  Duplicates, Quotes, Folder Manager, ReadEra import, offline voices, messages)
+  that showed in English are translated, for Portugal and for Brazil. A new test
+  fails when a KLib text has no Portuguese.
+
+### Changed
+
+- The Portuguese of Portugal was partly Brazilian in Readest. It now says
+  "ficheiro", "ecrã", "transferir", "guardar", "eliminar" and "definições"
+  throughout (about 340 texts).
+- The list of words you look up is called Dictionary everywhere. Buttons and
+  messages still said "Vocabulary" in English, and its page did in Portuguese.
+
+### Fixed
+
+- Portuguese menus called favorite books "Favoritas" (the word meant for voices)
+  and used the singular "Série" for the list of series.
+- "Select all" in the library was cut off in languages where it is longer.
+
+### Checks (2026-12-23)
+
+- 20,190 of 20,191 unit tests pass (37 skipped). The other one, in the reading
+  statistics, failed in the full run and passed twice alone; those files did not
+  change. The 135 library layout tests, type check and format are clean.
+- The library, settings and reader were walked through in Portuguese at phone and
+  PC size in the web version: no English text left on those screens. Not yet on a
+  phone or in the Windows app.
+
+---
+
+## Android build 8 and Desktop build 4 (0.12.26), 2026-12-23
+
+Commit `fb17bda` "KLib: faster with 10,000 books, KLib Reader names throughout,
+Drive folder rename, duplicate and quality fixes". Not built yet.
+
 ### Added
 
 - **Find Duplicates** shows the full name and folder of each file, says which one

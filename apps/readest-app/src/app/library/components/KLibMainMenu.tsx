@@ -152,7 +152,7 @@ const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
       [
         {
           id: 'favorites',
-          label: _('Favorites'),
+          label: _('Favorites', { context: 'books' }),
           Icon: PiStar,
           params: klibListParams('favorites'),
           count: books.filter((book) => isInKLibList(book, 'favorites')).length,
@@ -175,7 +175,12 @@ const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
       [
         { id: 'group', label: _('Collections'), Icon: PiStack, params: 'groupBy=group' },
         { id: 'author', label: _('Authors'), Icon: PiUser, params: 'groupBy=author' },
-        { id: 'series', label: _('Series'), Icon: PiListNumbers, params: 'groupBy=series' },
+        {
+          id: 'series',
+          label: _('Series', { context: 'list' }),
+          Icon: PiListNumbers,
+          params: 'groupBy=series',
+        },
       ],
       [
         {
