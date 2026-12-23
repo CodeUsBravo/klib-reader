@@ -29,8 +29,6 @@ concurrency:
 
 env:
   IOS_DIR: apps/readest-app/src-tauri/gen/apple
-  # The machine's default Xcode has no simulated iPhone 17 for its SDK.
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   iphone:
@@ -38,18 +36,12 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 180
     steps:
-      # Two builds need the room that the Xcode versions not used here take.
-      - name: make room on the disk
+      # The machine's default Xcode has no simulated iPhone 17 for its SDK. Set
+      # for the whole machine, because Tauri doesn't pass DEVELOPER_DIR on.
+      - name: choose Xcode
         run: |
-          df -h / | tail -1
-          for xcode in /Applications/Xcode*.app; do
-            case "$(realpath "$xcode")" in
-              "$(realpath "${DEVELOPER_DIR%/Contents/Developer}")") ;;
-              *) sudo rm -rf "$xcode" ;;
-            esac
-          done
+          sudo xcode-select --switch /Applications/Xcode_27.2.app
           xcodebuild -version
-          df -h / | tail -1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
