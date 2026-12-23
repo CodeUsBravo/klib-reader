@@ -5,8 +5,12 @@
 # the PC (Sideloadly or AltStore) signs it with the owner's Apple ID while it
 # installs it. Nothing here needs an Apple account, a certificate or a secret.
 #
-# The second job runs the same code in the iPhone simulator and keeps
-# screenshots, because nobody can try a build on a Mac by hand.
+# The same code then runs in an iPhone simulator, which keeps screenshots,
+# because nobody can try a build on a Mac by hand.
+#
+# Everything is one job on one machine on purpose: GitHub is often short of
+# Macs, and cancels a job that got none within 15 minutes ("not acquired by
+# Runner"). Run it again later when that happens.
 name: KLib iPhone
 
 on:
@@ -30,21 +34,23 @@ env:
 
 jobs:
   iphone:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: iphone
-            rust_target: aarch64-apple-ios
-            tauri_args: '--target aarch64 --no-sign'
-          - name: simulator
-            rust_target: aarch64-apple-ios-sim
-            tauri_args: '--target aarch64-sim --debug'
-    name: ${{ matrix.name }}
     # Readest's iPhone code needs the iOS 27 SDK, which this machine type has.
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
+      # Two builds need the room that the Xcode versions not used here take.
+      - name: make room on the disk
+        run: |
+          df -h / | tail -1
+          for xcode in /Applications/Xcode*.app; do
+            case "$(realpath "$xcode")" in
+              "$(realpath "${DEVELOPER_DIR%/Contents/Developer}")") ;;
+              *) sudo rm -rf "$xcode" ;;
+            esac
+          done
+          xcodebuild -version
+          df -h / | tail -1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: initialize git submodules
@@ -68,11 +74,11 @@ jobs:
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
-          targets: ${{ matrix.rust_target }}
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
-          key: klib-ios-${{ matrix.name }}-cargo
+          key: klib-ios-cargo
           cache-on-failure: true
 
       # KLib uses no analytics, crash reporting or Readest accounts, so the
@@ -96,20 +102,19 @@ jobs:
           rm -rf Readest.xcodeproj
           env -u FORCE_COLOR xcodegen generate --spec klib-project.yml --project .
 
-      - name: build the app
-        timeout-minutes: 100
+      - name: build the app for iPhone
+        timeout-minutes: 90
         env:
           NODE_OPTIONS: '--max-old-space-size=6144'
         run: |
           set -euo pipefail
           cd apps/readest-app
-          pnpm tauri ios build ${{ matrix.tauri_args }}
+          pnpm tauri ios build --target aarch64 --no-sign
           version=$(node -p "require('./package.json').version")
           echo "VERSION=$version" >> "$GITHUB_ENV"
           find src-tauri/gen/apple/build -maxdepth 3 | head -50
 
       - name: check the app
-        if: matrix.name == 'iphone'
         run: |
           set -euo pipefail
           ipa="KLib-Reader_${VERSION}-${GITHUB_RUN_NUMBER}_iphone-unsigned.ipa"
@@ -127,15 +132,19 @@ jobs:
           [ -x "$app/KLib Reader" ] || fail "The app's program is missing or can't run."
 
       - name: keep the app with this run
-        if: matrix.name == 'iphone'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.IPA }}
           path: ${{ env.IPA }}
 
+      - name: build the app for the simulator
+        timeout-minutes: 60
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: cd apps/readest-app && pnpm tauri ios build --target aarch64-sim --debug
+
       # Maestro taps through the app on the simulated iPhone (e2e/klib-ios).
       - name: install Maestro
-        if: matrix.name == 'simulator'
         run: |
           set -euo pipefail
           curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
@@ -144,7 +153,6 @@ jobs:
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
       - name: try it in the iPhone simulator
-        if: matrix.name == 'simulator'
         timeout-minutes: 30
         env:
           MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -152,7 +160,7 @@ jobs:
         run: bash apps/readest-app/scripts/klib-ios-simulator.sh "$IOS_DIR/build/arm64-sim/KLib Reader.app" "$RUNNER_TEMP/simulator"
 
       - name: keep the screenshots with this run
-        if: matrix.name == 'simulator' && always()
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: klib-iphone-simulator
@@ -160,7 +168,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: publish the app as a pre-release
-        if: matrix.name == 'iphone' && github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
