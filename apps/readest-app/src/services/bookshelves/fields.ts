@@ -117,8 +117,10 @@ export const BOOKSHELF_FIELDS: BookshelfField[] = [
     id: 'progress',
     label: _('Reading progress (%)'),
     kind: 'number',
-    read: (b) =>
-      b.progress && b.progress[1] > 0 ? (b.progress[0] / b.progress[1]) * 100 : undefined,
+    read: (b) => {
+      if (b.readingStatus === 'finished') return 100;
+      return b.progress && b.progress[1] > 0 ? (b.progress[0] / b.progress[1]) * 100 : undefined;
+    },
   },
   {
     id: 'currentlyReading',

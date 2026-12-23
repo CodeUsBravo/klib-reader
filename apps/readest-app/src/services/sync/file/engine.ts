@@ -42,6 +42,8 @@ export interface PullResult {
   applied: boolean;
   /** True when the merge moved the reading position or changed a note. */
   changed?: boolean;
+  /** KLib Reader: true when the merge has a position or a note the remote lacks. */
+  ahead?: boolean;
   /** The merged config to be written back into the local store. */
   mergedConfig?: BookConfig;
   /** When non-empty, these are the notes after merge — use them to update the live view. */
@@ -49,6 +51,17 @@ export interface PullResult {
   /** The remote's writerDeviceId, useful for diagnostics. */
   remoteDeviceId?: string;
 }
+
+/**
+ * KLib Reader: sets the row's progress to that of the place the book opens at.
+ * Returns whether that changed it. An audiobook keeps its place on the row.
+ */
+const withPlaceProgress = (row: Book, config: BookConfig): boolean => {
+  const { progress } = config;
+  if (!progress || isAudiobook(row) || row.progress?.join() === progress.join()) return false;
+  row.progress = progress;
+  return true;
+};
 
 export interface PushBookFileResult {
   /** True when bytes were uploaded; false when the upload was skipped. */
@@ -316,6 +329,7 @@ export class FileSyncEngine {
     return {
       applied: true,
       changed: configChanged(localConfig, config),
+      ahead: configChanged({ ...remote.config, booknotes: remote.booknotes } as BookConfig, config),
       mergedConfig: config,
       mergedNotes: notes,
       remoteDeviceId: remote.writerDeviceId,
@@ -833,10 +847,27 @@ export class FileSyncEngine {
               if (pull.applied && pull.mergedConfig) {
                 await this.store.saveBookConfig(merged, pull.mergedConfig);
                 if (pull.changed) result.configsDownloaded += 1;
+                // KLib Reader: the shelf says where the book opens. The two
+                // rows' progress merged on the rows' clock, which a rename or a
+                // Favorite moves, and the place on the config's.
+                withPlaceProgress(merged, pull.mergedConfig);
+                // KLib Reader: read here since the remote config was written,
+                // under a row that lost to a peer's later edit. The push loop
+                // only takes books whose row is newer, so this place and these
+                // notes go now, with a row that peers pull them for.
+                if (canPush && pull.ahead) {
+                  await this.pushBookConfig(merged, pull.mergedConfig, options.deviceId);
+                  result.configsUploaded += 1;
+                  merged.updatedAt = (merged.updatedAt ?? 0) + 1;
+                }
               }
             } catch (e) {
               noteAbort(e);
               console.warn('file sync: metadata config pull failed', rb.hash, e);
+              // KLib Reader: the row is what says there is a config to pull, so
+              // it isn't taken without it. The next run finds it newer again.
+              failedConfigHashes.add(rb.hash);
+              return;
             }
           }
           try {
@@ -1135,6 +1166,7 @@ export class FileSyncEngine {
               const pullResult = await this.pullBookConfig(rb, emptyLocal);
               if (pullResult.applied && pullResult.mergedConfig) {
                 await this.store.saveBookConfig(rb, pullResult.mergedConfig);
+                withPlaceProgress(rb, pullResult.mergedConfig);
                 if (pullResult.changed) result.configsDownloaded += 1;
               }
             } catch (e) {
@@ -1223,6 +1255,25 @@ export class FileSyncEngine {
                       // Persist the merged superset locally so this device
                       // converges too, not just the remote.
                       await this.store.saveBookConfig(book, pull.mergedConfig);
+                      // KLib Reader: a peer read on, and this row, newer for
+                      // another edit, still says where this device was. Only
+                      // when the place came from the peer, as a book being read
+                      // here moves its own row; Full Sync sets every row right.
+                      const row = { ...(allBooksMap.get(book.hash) ?? book) };
+                      const placeMoved = pull.mergedConfig.location !== config.location;
+                      let rowMoved =
+                        (fullSync || placeMoved) && withPlaceProgress(row, pull.mergedConfig);
+                      // Full Sync also pushes books whose row is no newer, which
+                      // peers wouldn't pull this device's place and notes for.
+                      const remoteRow = remoteByHash.get(book.hash);
+                      if (pull.ahead && remoteRow && !isRemoteBookClockNewer(remoteRow, row)) {
+                        row.updatedAt = Math.max(row.updatedAt, remoteRow.updatedAt ?? 0) + 1;
+                        rowMoved = true;
+                      }
+                      if (rowMoved) {
+                        allBooksMap.set(book.hash, row);
+                        await this.store.updateBookMetadata(row);
+                      }
                     }
                   } catch (e) {
                     console.warn('file sync: config pull-merge failed', book.hash, e);

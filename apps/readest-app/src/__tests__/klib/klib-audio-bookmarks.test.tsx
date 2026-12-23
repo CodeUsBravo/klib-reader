@@ -78,7 +78,8 @@ describe('KLib audiobook bookmarks', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete bookmark' }));
     await flush();
-    expect(bookmarks()).toEqual([]);
+    // Kept, marked as deleted, for the other devices to delete it too.
+    expect(bookmarks()).toMatchObject([{ position: 42, deletedAt: expect.any(Number) }]);
     expect(screen.getByText('No bookmarks yet')).toBeTruthy();
   });
 });

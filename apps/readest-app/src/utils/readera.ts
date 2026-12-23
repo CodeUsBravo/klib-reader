@@ -63,9 +63,22 @@ export interface ReadEraDoc {
   favorite?: boolean;
   toRead?: boolean;
   haveRead?: boolean;
+  /** When the book was marked "Have read". */
+  haveReadAt?: number;
   /** `user_series`, e.g. "Mother of Learning #3". */
   series?: string;
+  /** KLib Reader: what the reader typed over the file's own details in ReadEra. */
+  edited?: ReadEraDetails;
+  /** KLib Reader: the details the book file itself carries. */
+  own?: ReadEraDetails;
   lastReadAt?: number;
+}
+
+export interface ReadEraDetails {
+  title?: string;
+  author?: string;
+  series?: string;
+  description?: string;
 }
 
 export interface ReadEraFile {
@@ -159,7 +172,7 @@ const parseNote = (value: unknown): ReadEraNote | null => {
   if (!record) return null;
   const uri = asString(record['note_uri']);
   if (!uri) return null;
-  const createdAt = asNumber(record['note_insert_time']) ?? Date.now();
+  const insertedAt = asNumber(record['note_insert_time']);
   return {
     uri,
     body: asString(record['note_body']) ?? '',
@@ -167,8 +180,9 @@ const parseNote = (value: unknown): ReadEraNote | null => {
     mark: asNumber(record['note_mark']),
     page: asNumber(record['note_page']),
     position: parseReadEraPosition(record['note_data']),
-    createdAt,
-    updatedAt: asNumber(record['note_modified_time']) ?? createdAt,
+    createdAt: insertedAt ?? Date.now(),
+    // Without a date it is no change to a note imported before.
+    updatedAt: asNumber(record['note_modified_time']) ?? insertedAt ?? 0,
   };
 };
 
@@ -195,7 +209,7 @@ const parseReview = (
   const rating = stars >= 1 && stars <= 5 ? Math.round(stars) : undefined;
   const text = note?.body.trim() || undefined;
   if (!rating && !text) return undefined;
-  const updatedAt = note?.updatedAt ?? asNumber(data['doc_review_time']) ?? Date.now();
+  const updatedAt = note?.updatedAt ?? asNumber(data['doc_review_time']) ?? 0;
   return { rating, text, updatedAt };
 };
 
@@ -206,6 +220,17 @@ const parseFiles = (value: unknown): ReadEraFile[] => {
     const name = asString(link?.['file_name']);
     return name ? [{ name, size: asNumber(link?.['file_size']) }] : [];
   });
+};
+
+/** The details under one prefix: `doc_` for the file's own, `user_` for the reader's. */
+const parseDetails = (data: Record<string, unknown>, prefix: 'doc' | 'user'): ReadEraDetails => {
+  const read = (name: string) => asString(data[`${prefix}_${name}`])?.trim() || undefined;
+  return {
+    title: read('title'),
+    author: read('authors'),
+    series: read('series'),
+    description: read('annotation'),
+  };
 };
 
 /** A ReadEra list membership is the time the book joined it. */
@@ -233,7 +258,10 @@ const parseDoc = (value: unknown): ReadEraDoc | null => {
     favorite: isSet(data['doc_favorites_time']),
     toRead: isSet(data['doc_to_read_time']),
     haveRead: isSet(data['doc_have_read_time']),
+    haveReadAt: asNumber(data['doc_have_read_time']) || undefined,
     series: asString(data['user_series'])?.trim() || undefined,
+    edited: parseDetails(data, 'user'),
+    own: parseDetails(data, 'doc'),
     lastReadAt: asNumber(data['doc_last_read_time']) || undefined,
   };
 };

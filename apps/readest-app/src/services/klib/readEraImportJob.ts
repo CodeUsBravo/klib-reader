@@ -25,7 +25,7 @@ import {
   type ReadEraLibraryMatch,
   type ReadEraMatchKind,
   applyReadEraToBook,
-  collectionByDoc,
+  collectionsByDoc,
   emptyLibraryChanges,
   importReadEraNotesIntoBook,
   matchReadEraLibrary,
@@ -38,6 +38,7 @@ import {
   readEraWordPlacesByDoc,
   unplacedReadEraWords,
 } from './readEraWords';
+import { type PagePair, changedRowDate, samePages } from './readingPlace';
 
 export type ReadEraJobStatus =
   | 'idle'
@@ -104,6 +105,9 @@ const isOpenInReader = (hash: string): boolean =>
 
 const yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** How often the shelf is told of the books done while the others are opened. */
+const ROWS_EVERY_MS = 10_000;
+
 const fileMd5 = async (appService: AppService, book: Book): Promise<string | null> => {
   const content = await appService.loadBookContent(book);
   try {
@@ -139,7 +143,7 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
         set({ status: 'failed', error: 'not-a-backup' });
         return;
       }
-      const collections = collectionByDoc(parseReadEraCollections(content));
+      const collections = collectionsByDoc(parseReadEraCollections(content));
 
       set({ status: 'matching', done: 0, total: 1 });
       const { matches, unmatchedDocs } = await matchReadEraLibrary(
@@ -158,15 +162,26 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
       const { getGroupId, hashIndex } = useLibraryStore.getState();
       const changed: Book[] = [];
       const byKind: Record<ReadEraMatchKind, number> = { file: 0, title: 0, md5: 0 };
-      for (const match of matches) {
+      const startedAt = Date.now();
+      const lastReadFirst = [...matches].sort(
+        (a, b) => (b.doc.lastReadAt ?? 0) - (a.doc.lastReadAt ?? 0),
+      );
+      for (const [rank, match] of lastReadFirst.entries()) {
         byKind[match.by] += 1;
         const { library: current } = useLibraryStore.getState();
         const index = hashIndex.get(match.book.hash);
         const book = (index !== undefined ? current[index] : undefined) ?? match.book;
-        const collection = match.doc.uri ? collections.get(match.doc.uri) : undefined;
-        const result = applyReadEraToBook(book, match.doc, { collection, getGroupId });
+        const result = applyReadEraToBook(book, match.doc, {
+          collections: match.doc.uri ? collections.get(match.doc.uri) : undefined,
+          getGroupId,
+        });
         if (result.book === book) continue;
-        changed.push(result.book);
+        const updatedAt = changedRowDate(book, {
+          readAt: match.doc.lastReadAt,
+          rank,
+          now: startedAt,
+        });
+        changed.push({ ...result.book, updatedAt });
         for (const [key, value] of Object.entries(result.changes)) {
           library[key as keyof ReadEraLibraryChanges] += value ?? 0;
         }
@@ -232,6 +247,25 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
       set({ status: 'notes', done: 0, total: queue.length, summary: { ...summary } });
       const deferred: typeof queue = [];
       const settings = useSettingsStore.getState().settings;
+      // A book given notes or a place has a newer row too: the shelf shows how
+      // far it is read, and Google Drive sync only sends the books whose row
+      // is newer. Each save writes the whole library, so the rows go together.
+      const rows = new Map<string, { from?: PagePair | null; to?: PagePair }>();
+      let rowsSavedAt = Date.now();
+      const saveRows = async () => {
+        const { library: current, hashIndex: index } = useLibraryStore.getState();
+        const books = [...rows].flatMap(([hash, { from, to }]) => {
+          const at = index.get(hash);
+          const book = at === undefined ? undefined : current[at];
+          if (!book) return [];
+          // Opened and read on since: the reader's own place is the later one.
+          const progress = to && samePages(book.progress, from) ? to : book.progress;
+          return [{ ...book, progress, updatedAt: book.updatedAt + 1 }];
+        });
+        rows.clear();
+        await useLibraryStore.getState().updateBooks(envConfig, books);
+        rowsSavedAt = Date.now();
+      };
       const openBook = async (match: (typeof queue)[number]) => {
         const { library: current, hashIndex: index } = useLibraryStore.getState();
         const position = index.get(match.book.hash);
@@ -249,12 +283,17 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
           summary!.wordsPlaced += result.wordsPlaced ?? 0;
           summary!.notesUnplaced += result.unmatched;
           if (result.located) summary!.positions += 1;
+          const isBehind = !!result.progress && !samePages(result.progress, book.progress);
+          if (result.added || result.located || isBehind) {
+            rows.set(book.hash, { from: book.progress, to: result.progress });
+          }
         } catch (error) {
           console.warn('ReadEra import: could not open', book.title, error);
           summary!.failed.push(book.title);
         }
         summary!.booksOpened += 1;
         set({ done: summary!.booksOpened, summary: { ...summary! } });
+        if (rows.size && Date.now() - rowsSavedAt >= ROWS_EVERY_MS) await saveRows();
         await yieldToUi();
       };
       for (const match of queue) {
@@ -275,6 +314,7 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
         }
         await openBook(match);
       }
+      if (rows.size) await saveRows();
       if (summary.wordsPlaced) await useVocabularyStore.getState().flush();
       set({
         status: signal.aborted ? 'stopped' : 'done',

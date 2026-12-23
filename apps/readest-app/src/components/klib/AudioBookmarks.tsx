@@ -15,6 +15,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { formatPlaybackTime } from '@/utils/time';
 import { uniqueId } from '@/utils/misc';
+import { liveAudioBookmarks } from '@/services/klib/audioBookmarks';
 
 interface AudioBookmarksProps {
   bookHash: string;
@@ -34,7 +35,12 @@ const useSaveBookmarks = (bookHash: string) => {
     const bookmarks = update(book.klibAudio.bookmarks ?? []).sort(
       (a, b) => a.position - b.position,
     );
-    const updated: Book = { ...book, klibAudio: { ...book.klibAudio, bookmarks } };
+    // The later date is what sends the row to the other devices.
+    const updated: Book = {
+      ...book,
+      klibAudio: { ...book.klibAudio, bookmarks },
+      updatedAt: Math.max(Date.now(), book.updatedAt + 1),
+    };
     const next = library.slice();
     next[index] = updated;
     setLibrary(next);
@@ -43,18 +49,27 @@ const useSaveBookmarks = (bookHash: string) => {
   };
 };
 
+const markDeleted = (
+  bookmarks: KLibAudioBookmark[],
+  isDeleted: (bookmark: KLibAudioBookmark) => boolean,
+) =>
+  bookmarks.map((bookmark) =>
+    !bookmark.deletedAt && isDeleted(bookmark) ? { ...bookmark, deletedAt: Date.now() } : bookmark,
+  );
+
 const AudioBookmarks = ({ bookHash, controller, onPlay }: AudioBookmarksProps) => {
   const _ = useTranslation();
-  const bookmarks = useLibraryStore(
+  const allBookmarks = useLibraryStore(
     (state) => state.library.find((book) => book.hash === bookHash)?.klibAudio?.bookmarks,
   );
+  const bookmarks = liveAudioBookmarks(allBookmarks);
   const saveBookmarks = useSaveBookmarks(bookHash);
 
   const handleAdd = () => {
     const position = Math.round(controller.getPlaybackInfo()?.position ?? 0);
     const chapter = controller.getCurrentChapter()?.title;
     void saveBookmarks((current) => [
-      ...current.filter((bookmark) => bookmark.position !== position),
+      ...markDeleted(current, (bookmark) => bookmark.position === position),
       { id: uniqueId(), position, ...(chapter ? { chapter } : {}), createdAt: Date.now() },
     ]);
   };
@@ -65,7 +80,7 @@ const AudioBookmarks = ({ bookHash, controller, onPlay }: AudioBookmarksProps) =
   };
 
   const handleDelete = (bookmark: KLibAudioBookmark) => {
-    void saveBookmarks((current) => current.filter((item) => item.id !== bookmark.id));
+    void saveBookmarks((current) => markDeleted(current, (item) => item.id === bookmark.id));
   };
 
   return (
@@ -78,7 +93,7 @@ const AudioBookmarks = ({ bookHash, controller, onPlay }: AudioBookmarksProps) =
         <MdBookmarkAdd aria-hidden='true' className='h-5 w-5' />
         {_('Bookmark this place')}
       </button>
-      {!bookmarks?.length ? (
+      {!bookmarks.length ? (
         <p className='text-base-content/60 px-2 py-4 text-center text-sm'>
           {_('No bookmarks yet')}
         </p>
