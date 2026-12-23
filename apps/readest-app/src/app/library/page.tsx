@@ -142,7 +142,7 @@ import { QuotesDialog } from '@/components/klib/QuotesDialog';
 import { DuplicatesDialog } from '@/components/klib/DuplicatesDialog';
 import FolderManager, { type KLibPlace } from '@/components/klib/FolderManager';
 import { isKLibPathInside, klibBookForFile } from '@/services/klib/fileManager';
-import { asKLibOwnPath } from '@/services/klib/iosContainer';
+import { asKLibOwnPath, moveKLibPath } from '@/services/klib/iosContainer';
 import { removeKLibBooks } from '@/services/klib/removeBooks';
 import { ReadEraImportProgress, ReadEraImportSummaryDialog } from '@/components/klib/ReadEraImport';
 import { useReadEraImportJob } from '@/services/klib/readEraImportJob';
@@ -1854,7 +1854,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // back to the dialog's built-in defaults.
     const ls = typeof window !== 'undefined' ? window.localStorage : null;
     // The web version can't open a folder again by its name.
-    const storedDirectory = isTauriAppPlatform() ? ls?.getItem(LAST_IMPORT_FOLDER_KEY) || '' : '';
+    const storedDirectory = isTauriAppPlatform()
+      ? moveKLibPath(ls?.getItem(LAST_IMPORT_FOLDER_KEY) || '', settings.klibContainers)
+      : '';
     klibWebFolderFilesRef.current = null;
     const storedMode = ls?.getItem(LAST_IMPORT_FOLDER_MODE_KEY);
     const storedFormats = ls?.getItem(LAST_IMPORT_FOLDER_FORMATS_KEY);

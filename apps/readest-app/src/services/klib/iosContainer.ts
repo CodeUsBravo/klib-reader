@@ -67,6 +67,12 @@ export const moveKLibSettings = (settings: SystemSettings, current: string): boo
   return true;
 };
 
+/** One saved address, rewritten to the current <id>, the last of `known`. */
+export const moveKLibPath = (path: string, known: readonly string[] = []): string => {
+  const current = known.at(-1);
+  return current ? movePathTo(new Set(known), current)(path) : path;
+};
+
 /** Rewrites the addresses of the books' files to the current one. */
 export const moveKLibBooks = (books: Book[], known: readonly string[]): void => {
   const current = known.at(-1);

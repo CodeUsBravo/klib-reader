@@ -968,23 +968,26 @@ const IntegrationsPanel: React.FC = () => {
                 toggleLabel={_('Sync with Dropbox')}
               />
             )}
-            {(appService?.isIOSApp || appService?.isMacOSApp) && (
-              <CloudProviderRow
-                icon={RiAppleLine}
-                title={_('iCloud')}
-                status={icloudStatus}
-                badge={premiumBadge}
-                checked={!!settings.icloud?.enabled}
-                canToggle={canToggleCloudProvider({
-                  isPremium: isCloudSyncPremium,
-                  isConfigured: icloudAvailable,
-                  isEnabled: !!settings.icloud?.enabled,
-                })}
-                onToggle={(next) => toggleCloudProvider('icloud', next)}
-                onOpen={() => openPremiumProvider('icloud')}
-                toggleLabel={_('Sync with iCloud')}
-              />
-            )}
+            {/* KLib Reader: only where this copy of the app may use iCloud. One
+                installed with a free Apple ID never can. */}
+            {(appService?.isIOSApp || appService?.isMacOSApp) &&
+              (icloudAvailable || !!settings.icloud?.enabled) && (
+                <CloudProviderRow
+                  icon={RiAppleLine}
+                  title={_('iCloud')}
+                  status={icloudStatus}
+                  badge={premiumBadge}
+                  checked={!!settings.icloud?.enabled}
+                  canToggle={canToggleCloudProvider({
+                    isPremium: isCloudSyncPremium,
+                    isConfigured: icloudAvailable,
+                    isEnabled: !!settings.icloud?.enabled,
+                  })}
+                  onToggle={(next) => toggleCloudProvider('icloud', next)}
+                  onOpen={() => openPremiumProvider('icloud')}
+                  toggleLabel={_('Sync with iCloud')}
+                />
+              )}
           </div>
         </div>
         {providers.length === 0 && (

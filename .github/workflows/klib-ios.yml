@@ -70,6 +70,7 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: klib-ios-${{ matrix.name }}-cargo
+          cache-on-failure: true
 
       # KLib uses no analytics, crash reporting or Readest accounts, so the
       # only build setting is the platform.
@@ -129,9 +130,22 @@ jobs:
           name: ${{ env.IPA }}
           path: ${{ env.IPA }}
 
+      # Maestro taps through the app on the simulated iPhone (e2e/klib-ios).
+      - name: install Maestro
+        if: matrix.name == 'simulator'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
       - name: try it in the iPhone simulator
         if: matrix.name == 'simulator'
-        timeout-minutes: 20
+        timeout-minutes: 30
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
         run: bash apps/readest-app/scripts/klib-ios-simulator.sh "$IOS_DIR/build/arm64-sim/KLib Reader.app" "$RUNNER_TEMP/simulator"
 
       - name: keep the screenshots with this run

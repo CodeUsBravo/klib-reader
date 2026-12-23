@@ -1,0 +1,27 @@
+# The KLib Reader folder: find the books a PC put there, and read one in place.
+appId: io.github.codeusbravo.klibreader
+---
+- extendedWaitUntil:
+    visible: 'Open main menu'
+    timeout: 60000
+- takeScreenshot: 1-start
+- tapOn: 'Open main menu'
+- waitForAnimationToEnd
+- takeScreenshot: 2-menu
+- tapOn: '.*KLib Reader Folder.*'
+- extendedWaitUntil:
+    visible: '.*Read books in place.*'
+    timeout: 10000
+- takeScreenshot: 3-find-books
+- tapOn: 'OK'
+- extendedWaitUntil:
+    visible: '.*Alice.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 4-library
+- tapOn: '.*Alice.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: 'Open main menu'
+    timeout: 20000
+- takeScreenshot: 5-book

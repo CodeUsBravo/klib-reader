@@ -22,7 +22,6 @@ import {
   appConfigDir,
   appCacheDir,
   appLogDir,
-  documentDir,
   tempDir,
 } from '@tauri-apps/api/path';
 import { type as osType } from '@tauri-apps/plugin-os';
@@ -779,7 +778,7 @@ export class NativeAppService extends BaseAppService {
   override async loadSettings(): Promise<SystemSettings> {
     const settings = await super.loadSettings();
     if (this.isIOSApp) {
-      const current = klibContainerId(await documentDir());
+      const current = klibContainerId(settings.localBooksDir);
       if (current && moveKLibSettings(settings, current)) await this.saveSettings(settings);
       this.klibContainers = settings.klibContainers ?? [];
     }

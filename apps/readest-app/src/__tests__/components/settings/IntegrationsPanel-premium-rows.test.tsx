@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
 vi.mock('@/klib', async (orig) => ({
@@ -44,6 +44,21 @@ vi.mock('@/services/environment', async (importOriginal) => ({
   isWebAppPlatform: () => false,
 }));
 vi.mock('@/app/opds/components/CatalogManager', () => ({ CatalogManager: () => null }));
+// KLib Reader shows iCloud only where this copy of the app may use it.
+const icloud = vi.hoisted(() => ({ available: true }));
+vi.mock('@/services/sync/providers/icloud/buildICloudProvider', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/services/sync/providers/icloud/buildICloudProvider')
+  >()),
+  isICloudSupportedPlatform: () => true,
+}));
+vi.mock('@/utils/bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/bridge')>()),
+  getICloudContainerStatus: async () => ({
+    available: icloud.available,
+    documentsPath: icloud.available ? '/icloud/Documents' : undefined,
+  }),
+}));
 
 import IntegrationsPanel from '@/components/settings/IntegrationsPanel';
 
@@ -59,21 +74,30 @@ afterEach(() => {
   cleanup();
   push.mockClear();
   auth.user = null;
+  icloud.available = true;
 });
 
 describe('IntegrationsPanel premium cloud-sync rows', () => {
-  it.each(premiumRows)('opens sign-in directly for %s when signed out', (title) => {
+  it.each(premiumRows)('opens sign-in directly for %s when signed out', async (title) => {
     render(<IntegrationsPanel />);
-    fireEvent.click(screen.getByRole('button', { name: title }));
+    fireEvent.click(await screen.findByRole('button', { name: title }));
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0]![0]).toMatch(/^\/auth\?redirect=/);
   });
 
-  it.each(premiumRows)('opens the plans page for %s on a free plan', (title) => {
+  it.each(premiumRows)('opens the plans page for %s on a free plan', async (title) => {
     auth.user = { id: 'u1' };
     render(<IntegrationsPanel />);
-    fireEvent.click(screen.getByRole('button', { name: title }));
+    fireEvent.click(await screen.findByRole('button', { name: title }));
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0]![0]).toMatch(/^\/user\?redirect=/);
+  });
+
+  it('leaves iCloud out of a copy signed with a free Apple ID', async () => {
+    icloud.available = false;
+    render(<IntegrationsPanel />);
+    await screen.findByRole('button', { name: 'Google Drive' });
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: 'iCloud' })).toBeNull();
   });
 });

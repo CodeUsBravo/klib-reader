@@ -1,0 +1,35 @@
+# Google Drive: the sign-in page opens. Nobody signs in here.
+appId: io.github.codeusbravo.klibreader
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: 'Open main menu'
+    timeout: 60000
+- tapOn: 'Open main menu'
+- tapOn: 'Settings'
+- waitForAnimationToEnd
+- takeScreenshot: 1-settings
+- tapOn: '.*Integrations.*'
+- scrollUntilVisible:
+    element: 'Google Drive.*'
+    direction: DOWN
+- takeScreenshot: 2-integrations
+- tapOn: 'Google Drive.*'
+- extendedWaitUntil:
+    visible: 'Connect'
+    timeout: 10000
+- takeScreenshot: 3-google-drive
+- tapOn: 'Connect'
+# iOS asks first: "KLib Reader" wants to use google.com to sign in.
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 20000
+- takeScreenshot: 4-question
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible: '.*(Email or phone|Sign in|Error|blocked).*'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: 5-google
+- assertNotVisible: '.*(Error 4|Access blocked|invalid_request).*'

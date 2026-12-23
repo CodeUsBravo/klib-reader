@@ -5,6 +5,7 @@ import {
   asKLibOwnPath,
   klibContainerId,
   moveKLibBooks,
+  moveKLibPath,
   moveKLibSettings,
 } from '@/services/klib/iosContainer';
 import { folderDisplayName, setKLibOwnFolder } from '@/app/library/utils/klibFolders';
@@ -86,6 +87,14 @@ describe('KLib Reader folder on iPhone', () => {
     expect(asKLibOwnPath(`/private${own}/Sagas`, own)).toBe(`${own}/Sagas`);
     const other = `/private${documents(OTHER_APP!)}`;
     expect(asKLibOwnPath(other, own)).toBe(other);
+  });
+
+  it('follows a folder saved outside the settings, and leaves the rest alone', () => {
+    const known = [WEEK1!, WEEK2!];
+    expect(moveKLibPath(`${documents(WEEK1!)}/Sagas`, known)).toBe(`${documents(WEEK2!)}/Sagas`);
+    expect(moveKLibPath(documents(OTHER_APP!), known)).toBe(documents(OTHER_APP!));
+    expect(moveKLibPath('/storage/emulated/0/Download')).toBe('/storage/emulated/0/Download');
+    expect(moveKLibPath('', known)).toBe('');
   });
 
   it('calls that folder by the name Files shows', () => {
