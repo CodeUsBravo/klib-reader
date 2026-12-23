@@ -80,7 +80,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
-          key: klib-ios-cargo-${{ env.XCODE }}
+          # One cache for all the tries below, for each version of Xcode.
+          shared-key: klib-ios-cargo-${{ env.XCODE }}
           cache-on-failure: true
 
       # KLib uses no analytics, crash reporting or Readest accounts, so the
@@ -169,6 +170,22 @@ jobs:
           path: ${{ runner.temp }}/simulator
           if-no-files-found: ignore
 
+      # Only while the iPhone version is being set up: the pictures as text, for
+      # a reader that gets this log but can't download the file above.
+      - name: print the screenshots in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/simulator" 2>/dev/null || exit 0
+          find . -name '*.png' | sort | while read -r png; do
+            sips -Z 900 -s format jpeg -s formatOptions 45 "$png" --out "$RUNNER_TEMP/shot.jpg" > /dev/null
+            echo "@@BEGIN $png"
+            base64 -b 200 -i "$RUNNER_TEMP/shot.jpg"
+            echo "@@END"
+          done
+          echo "@@BEGIN app.log.gz"
+          grep -vE 'CoreAnalytics|CFNetwork|boringssl|libnetwork' app.log | tail -20000 | cut -c1-400 | gzip -9 | base64 -b 200
+          echo "@@END"
+
       - name: publish the app as a pre-release
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -212,3 +229,23 @@ jobs:
     timeout-minutes: 180
     outputs: *started
     steps: *build
+
+  # Temporary: the pictures of an earlier run, in the log.
+  look:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51438464802 -R "$GITHUB_REPOSITORY" -n klib-iphone-simulator -D sim
+          cd sim; find . -type f | sort | xargs ls -la
+          sudo apt-get install -y -qq imagemagick > /dev/null 2>&1 || true
+          find . -name '*.png' | sort | while read -r png; do
+            convert "$png" -resize 900x900 -quality 45 "$RUNNER_TEMP/shot.jpg"
+            echo "@@BEGIN $png"; base64 -w 200 "$RUNNER_TEMP/shot.jpg"; echo "@@END"
+          done
+          echo "@@BEGIN app.log.gz"
+          grep -vE 'CoreAnalytics|CFNetwork|boringssl|libnetwork' app.log | tail -20000 | cut -c1-400 | gzip -9 | base64 -w 200
+          echo "@@END"

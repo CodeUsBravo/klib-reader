@@ -33,7 +33,10 @@ trap 'kill $log 2>/dev/null || true' EXIT
 documents() { echo "$(xcrun simctl get_app_container "$device" "$id" data)/Documents"; }
 
 running() {
-  xcrun simctl spawn "$device" launchctl list | grep -q "$id" && return
+  # Read whole before the search: a pipe that grep closes early counts as failed.
+  local programs
+  programs=$(xcrun simctl spawn "$device" launchctl list)
+  if [[ "$programs" == *"$id"* ]]; then return; fi
   echo "::error::KLib Reader closed by itself $1."
   cp ~/Library/Logs/DiagnosticReports/*KLib* "$out/" 2>/dev/null || true
   exit 1
