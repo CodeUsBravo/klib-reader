@@ -18,7 +18,7 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
-Made after commit `fb17bda`, so not in Android build 8 and Desktop build 4.
+Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 
 ### Added
 
@@ -26,6 +26,17 @@ Made after commit `fb17bda`, so not in Android build 8 and Desktop build 4.
   Duplicates, Quotes, Folder Manager, ReadEra import, offline voices, messages)
   that showed in English are translated, for Portugal and for Brazil. A new test
   fails when a KLib text has no Portuguese.
+- **Find Duplicates lists hidden copies.** When a book was first copied into KLib
+  and later read from a folder, the copy stayed unseen, took up space, and KLib
+  went on opening it instead of the file in the folder. The window now shows both
+  files with their locations, says which one KLib opens, and can delete either
+  one. It also opens by itself when an import brings this about.
+
+### Faster
+
+- Find Duplicates reads each file once instead of twice: 5.8 s instead of 7.4 s
+  for 11,125 made-up books in the web version, and 16 s with 2,500 hidden copies
+  on top.
 
 ### Changed
 
@@ -40,14 +51,20 @@ Made after commit `fb17bda`, so not in Android build 8 and Desktop build 4.
 - Portuguese menus called favorite books "Favoritas" (the word meant for voices)
   and used the singular "Série" for the list of series.
 - "Select all" in the library was cut off in languages where it is longer.
-- **Clear Cache could delete the older file of a book** that KLib keeps so you can
-  choose in Find Duplicates: it took the file for a leftover. Error in `fb17bda`.
+
+### Safety
+
+- Before one of two "identical" files is deleted they are compared in full, and
+  KLib's own copy only goes once the book opens the file that stays.
 
 ### Checks (2026-12-23)
 
-- 20,190 of 20,191 unit tests pass (37 skipped). The other one, in the reading
-  statistics, failed in the full run and passed twice alone; those files did not
-  change. The 135 library layout tests, type check and format are clean.
+- Find Duplicates: 12 new tests, most with the real import code; 7,549 related
+  tests pass; both choices tried in the web version at phone and PC size with a
+  stand-in for device files. Not yet on a phone or in the Windows app.
+- Portuguese and names: 20,190 of 20,191 unit tests pass (37 skipped). The other
+  one, in the reading statistics, failed in the full run and passed twice alone;
+  those files did not change. The 135 library layout tests, type check and format are clean.
 - The library, settings and reader were walked through in Portuguese at phone and
   PC size in the web version: no English text left on those screens. Not yet on a
   phone or in the Windows app.
@@ -56,8 +73,13 @@ Made after commit `fb17bda`, so not in Android build 8 and Desktop build 4.
 
 ## Android build 8 and Desktop build 4 (0.12.26), 2026-12-23
 
-Commit `fb17bda` "KLib: faster with 10,000 books, KLib Reader names throughout,
-Drive folder rename, duplicate and quality fixes". Not built yet.
+Commits `fb17bda` "KLib: faster with 10,000 books, KLib Reader names throughout,
+Drive folder rename, duplicate and quality fixes" and `6080c78` "KLib: Clear Cache
+keeps the older copies of a book". Runs
+[51386556766](https://github.com/CodeUsBravo/klib-reader/actions/runs/51386556766)
+(Android) and
+[51386525472](https://github.com/CodeUsBravo/klib-reader/actions/runs/51386525472)
+(desktop): started 15:50, result to follow.
 
 ### Added
 
@@ -116,6 +138,9 @@ Windows app). "Before" is commit `f94b88c`, run the same day.
 
 ### Errors found and fixed
 
+- Clear Cache could delete the older file of a book that KLib keeps so you can
+  choose in Find Duplicates, because it took the file for a leftover. Found after
+  `fb17bda`, fixed in `6080c78`, so no build has this error.
 - Two different files of the same book showed as one entry or two after a
   restart, by chance (4 of 8 tries). Now one entry in 8 of 8 tries, with both
   files kept. In every build so far.
@@ -158,9 +183,9 @@ Windows app). "Before" is commit `f94b88c`, run the same day.
 
 ### Known issues
 
-- Clear Cache (Manage Cache) can delete the older copy of a book that Find
-  Duplicates lists. The file KLib opens is not touched. Until the next build,
-  choose in Find Duplicates before you clear the cache. Fixed in Unreleased.
+- Google Drive sync on Android (reported 2026-12-23 on build 7): after closing the
+  app during a sync, the next one sometimes does nothing, and turning Drive off
+  and on again can stop it completely. Being worked on.
 
 ### Checks
 
