@@ -12,6 +12,11 @@ import { eventDispatcher } from '@/utils/event';
 import { formatSyncFailure } from '@/services/sync/file/syncResult';
 import { FileSyncEngine, type SyncLibraryOptions } from '@/services/sync/file/engine';
 import { syncOldFolder } from '@/services/klib/syncFolder';
+import {
+  assertSyncTurnedOn,
+  stopWhenTurnedOff,
+  stoppedByTurningOff,
+} from '@/services/klib/syncStop';
 import { syncFonts } from '@/services/sync/file/fonts';
 import { FileSyncError } from '@/services/sync/file/provider';
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
@@ -152,7 +157,8 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
         throw new FileSyncError('Sync backend is not available on this device', 'UNKNOWN');
       }
       const store = createAppLocalStore({ appService, settings, envConfig });
-      const engine = new FileSyncEngine(provider, store);
+      // KLib Reader: turning the provider off stops the sync (services/klib/syncStop.ts).
+      const engine = new FileSyncEngine(stopWhenTurnedOff(provider, kind), store);
       const strategy = stored.strategy === 'prompt' ? 'silent' : (stored.strategy ?? 'silent');
       const options: SyncLibraryOptions = {
         strategy,
@@ -174,11 +180,13 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
       );
       currentLibrary = useLibraryStore.getState().library;
       const result = await engine.syncLibrary(currentLibrary, options);
+      // KLib Reader: turned off as it finished, a failed last write is not a failure.
+      assertSyncTurnedOn(kind);
 
       recordLibraryPass(kind, result);
       // Custom fonts ride the same pass (#7793); a font failure is not a library one.
       if (stored.syncFonts !== false) {
-        await syncFonts(envConfig, provider, strategy).catch((e) =>
+        await syncFonts(envConfig, stopWhenTurnedOff(provider, kind), strategy).catch((e) =>
           console.warn('[cloudSync] font sync failed', kind, e),
         );
       }
@@ -192,6 +200,8 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
         });
       }
     } catch (e) {
+      // KLib Reader: turned off partway through is a stop, not a failure.
+      if (stoppedByTurningOff(kind, e)) return;
       const message = e instanceof Error ? e.message : String(e);
       setLastError(kind, message);
       recordLibraryPassFailure(kind, message);
