@@ -618,7 +618,7 @@ export const removeKLibCopies = async (
     tools.onProgress?.(++done, total);
   }
 
-  const leaving: Book[] = [];
+  const leaving: { book: Book; copies: number }[] = [];
   for (const { book: planned, copies, kept } of plan.leaving) {
     try {
       const book = live.get(planned.hash);
@@ -634,8 +634,7 @@ export const removeKLibCopies = async (
           throw new Error(`Can't reach ${path}`);
         }
       }
-      leaving.push(book);
-      result.removed += copies.length;
+      leaving.push({ book, copies: copies.length });
     } catch (error) {
       console.warn('KLib: could not remove the copy', planned.title, error);
       result.failed += copies.length;
@@ -653,6 +652,14 @@ export const removeKLibCopies = async (
       }),
     );
   }
-  if (leaving.length) await tools.removeBooks(leaving);
+  if (leaving.length) {
+    await tools.removeBooks(leaving.map(({ book }) => book));
+    // The library page reports a book it can't remove on its own, so look at what left.
+    const left = liveBooks();
+    for (const { book, copies } of leaving) {
+      if (left.has(book.hash)) result.failed += copies;
+      else result.removed += copies;
+    }
+  }
   return result;
 };

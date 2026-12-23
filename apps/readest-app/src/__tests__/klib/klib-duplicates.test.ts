@@ -356,6 +356,20 @@ describe('KLib duplicates: removing', () => {
     expect(tools.removeBooks).not.toHaveBeenCalled();
   });
 
+  it('counts a book the library could not remove as still there', async () => {
+    const fs = memoryFs(['/b/a.epub', '/b/a.pdf']);
+    const { state, run } = setUp(
+      [
+        book('A', 'Aa', { filePath: '/b/a.epub' }),
+        book('A', 'Aa', { format: 'PDF', filePath: '/b/a.pdf' }),
+      ],
+      fs,
+      { removeBooks: async () => {} },
+    );
+    expect(await run((ids) => ids.slice(1))).toEqual({ removed: 0, failed: 1 });
+    expect(state.library.every((b) => !b.deletedAt)).toBe(true);
+  });
+
   it('never deletes an archive or a file another book reads', async () => {
     const fs = memoryFs(['/b/a.epub', '/b/a.pdf', '/b/pack.zip', '/b/other.epub']);
     const { run } = setUp(

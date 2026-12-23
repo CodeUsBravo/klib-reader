@@ -1151,8 +1151,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // casing must hash to the same key, so the in-place fast path in
     // importBook can recognize a re-import of the same file.
     const lookupIndex = buildBookLookupIndex(library, appService?.osPlatform);
-    // KLib Reader: rows importBook adds to this batch's array from here on.
-    let batchRowsSeen = library.length;
     const failedImports: FailedImport[] = [];
     // Files the picker or drop skipped for their format are reported with this
     // run's own failures, one row each so the dialog's count matches. A toast
@@ -1401,17 +1399,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // Saving per book would bring back the "library.json save dominates large
     // imports" cost, hence the throttle.
     const commits = createImportCommits(envConfig);
-    // KLib Reader: when a second file of a book takes over its row, importBook
-    // pushes a deleted row for the old file's hash into this batch's array only.
-    // Without it the store and the saves never heard of that deletion, and a
-    // checkpoint that had already saved the old row kept it alive on disk, so
-    // the copy came back after a restart, or not, depending on timing.
-    const commitRetiredRows = () => {
-      for (; batchRowsSeen < library.length; batchRowsSeen++) {
-        const row = library[batchRowsSeen];
-        if (row?.deletedAt) commits.add(row);
-      }
-    };
 
     // A true worker pool (not the old barrier batches of 4): a slow file no
     // longer stalls three finished siblings, and completed books stream into
@@ -1419,13 +1406,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     await runWithConcurrency(effectiveFiles, IMPORT_CONCURRENCY, async (selectedFile) => {
       const book = await processFile(selectedFile);
       if (book) commits.add(book);
-      commitRetiredRows();
     });
     // One audiobook at a time: each reads every one of its files' tags.
     for (const group of groupKLibAudioSources(audioFiles)) {
       const book = await processAudiobook(group);
       if (book) commits.add(book);
-      commitRetiredRows();
     }
 
     // Persist whatever the last checkpoint hasn't covered.

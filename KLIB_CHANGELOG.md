@@ -18,22 +18,23 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
-### Errors found and fixed
+### Changed
 
-- **A second copy of a book came and went after a restart.** Importing two
-  files of the same book (same title, author and details, different bytes)
-  showed one book, as Readest intends: the newer file takes over the older
-  one's entry. After a restart there were one or two, by chance (4 of 8 tries,
-  the same before and after the speed work). Two causes: two such files
-  imported together each missed the other, and the entry for the old file was
-  marked deleted only in the import's own list, so a save made a moment
-  earlier kept it alive on disk. Now both files merge every time (10 of 10
-  tries) and a new test checks the first cause.
+- The Linux package describes itself as "Read and organize your books, comics
+  and audiobooks", maintained by KLib Reader. It still carried Readest's text.
 
-### Checks
+### Known issues
 
-- Unit tests: 20,155, 0 failing (37 skipped by design). Type check, lint and
-  format clean.
+- Two different files of the same book (same title, author and details) can show
+  as one entry or two after a restart, by chance (4 of 8 tries). A fix that
+  always makes them one entry was tried on 2026-12-22 (10 of 10 tries) and taken
+  back out on 2026-12-23, before any build: you want to see both files and where
+  they are, and choose which one to delete. That is being built into Find
+  Duplicates.
+- When such a file is imported by copying it into KLib, KLib deletes its own copy
+  of the older file without asking. Files read in place, which is KLib's normal
+  way, are never deleted, and neither are your originals. Found on 2026-12-23;
+  Readest's own import does the same, so every build so far has it.
 
 ---
 
@@ -44,7 +45,13 @@ quality fixes". Runs
 [51144585687](https://github.com/CodeUsBravo/klib-reader/actions/runs/51144585687)
 (Android) and
 [51144552976](https://github.com/CodeUsBravo/klib-reader/actions/runs/51144552976)
-(Desktop): @@RESULT@@
+(Desktop). Both succeeded with no errors.
+
+- Android: `klib-android-0.12.26-7`, one APK (arm64). Warnings are the same as in
+  build 6, all in Readest's or Tauri's code, none in KLib's.
+- Desktop: `klib-desktop-0.12.26-3`, the Windows setup and the Linux .deb, .rpm
+  and AppImage. Only harmless notices from Next.js and Node in the log.
+- Not yet reported tested on the phone or the PC.
 
 This commit holds an older copy of this record, without the speed work below;
 the copy here is the full one.
@@ -174,7 +181,8 @@ Measured on 5,000 made-up books at phone size with the processor slowed 4 times
   one book until the app restarts; after a restart there are one or two,
   differently from run to run. Readest merges such copies by their metadata,
   and the merge and the save race. Same before and after the speed work (8
-  tries each). Find Duplicates lists both when there are two.
+  tries each). Find Duplicates lists both when there are two. Still open, see
+  Unreleased.
 - 7 layout tests (Word Lens, footnote popup) fail in the cloud test machine for
   Readest's own code as well, so they say nothing about KLib.
 - KLib's own menus and messages are only in English; about 110 of its texts have
