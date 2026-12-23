@@ -10,7 +10,8 @@
 #
 # Everything is one job on one machine on purpose: GitHub is often short of
 # Macs, and cancels a job that got none within 15 minutes ("not acquired by
-# Runner"). The jobs at the end then line up again, for about an hour in all.
+# Runner"). The jobs at the end then line up again, for about an hour in all,
+# in turn for each of the two kinds of machine that can build it.
 name: KLib iPhone
 
 on:
@@ -32,7 +33,8 @@ env:
 
 jobs:
   iphone:
-    # Readest's iPhone code needs the iOS 27 SDK, which this machine type has.
+    # The machines with the iOS 27 SDK, which Readest builds with. macos-26 has
+    # the iOS 26 one: the app is the same, without what only iOS 27 offers.
     runs-on: xcode-27
     timeout-minutes: 180
     outputs: &started
@@ -41,12 +43,15 @@ jobs:
       - id: start
         run: echo "started=yes" >> "$GITHUB_OUTPUT"
 
-      # The machine's default Xcode has no simulated iPhone 17 for its SDK. Set
-      # for the whole machine, because Tauri doesn't pass DEVELOPER_DIR on.
+      # The xcode-27 machine's default Xcode has no simulated iPhone 17 for its
+      # SDK. Set for the whole machine: Tauri doesn't pass DEVELOPER_DIR on.
       - name: choose Xcode
         run: |
-          sudo xcode-select --switch /Applications/Xcode_27.2.app
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select --switch /Applications/Xcode_27.2.app
+          fi
           xcodebuild -version
+          echo "XCODE=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -75,7 +80,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
-          key: klib-ios-cargo
+          key: klib-ios-cargo-${{ env.XCODE }}
           cache-on-failure: true
 
       # KLib uses no analytics, crash reporting or Readest accounts, so the
@@ -185,7 +190,7 @@ jobs:
     # Only when GitHub had no Mac for the try before; a build that failed stays failed.
     if: ${{ !cancelled() && needs.iphone.result != 'skipped' && needs.iphone.outputs.started != 'yes' }}
     needs: iphone
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 180
     outputs: *started
     steps: *build
@@ -203,19 +208,7 @@ jobs:
     # Only when GitHub had no Mac for the try before; a build that failed stays failed.
     if: ${{ !cancelled() && needs.iphone-try-3.result != 'skipped' && needs.iphone-try-3.outputs.started != 'yes' }}
     needs: iphone-try-3
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 180
     outputs: *started
     steps: *build
-
-  # While this is being set up: what GitHub says about a try that got no Mac.
-  about-the-first-try:
-    if: always()
-    needs: iphone
-    runs-on: ubuntu-latest
-    steps:
-      - env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: echo "$NEEDS"
-      - if: cancelled()
-        run: echo "The run counts as cancelled."
