@@ -98,6 +98,7 @@ describe('file-provider transfer log', () => {
     const sync = await build();
     provider.readText.mockResolvedValue(null);
     provider.readBinary.mockResolvedValue(null);
+    provider.list.mockResolvedValue([]);
     await sync.readText('/Readest/books/hash/config.json');
     await sync.readBinary('/Readest/books/hash/cover.png');
     await sync.head('/Readest/library.json');

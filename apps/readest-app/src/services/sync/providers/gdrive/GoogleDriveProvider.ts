@@ -460,6 +460,38 @@ class DriveProviderImpl {
     this.evict(path);
   }
 
+  /** KLib Reader: rename a folder in place, so that its id and contents stay. */
+  async renameDir(from: string, to: string): Promise<void> {
+    logDriveOp('renameDir', `${from} -> ${to}`);
+    const target = splitSegments(to);
+    if ((await this.resolveFolderSegments(target, false)) !== null) return;
+    const folderId = await this.resolveFolderSegments(splitSegments(from), false);
+    if (folderId === null) return;
+    await this.patchMetadata(folderId, { name: target[target.length - 1]! }, from);
+    this.evict(from);
+    // A search can miss the new name for a moment, and would create it twice.
+    this.idCache.set(prefixOf(target, target.length), folderId);
+  }
+
+  /** KLib Reader: move a folder to Drive's trash, where it stays for 30 days. */
+  async trashDir(path: string): Promise<void> {
+    logDriveOp('trashDir', path);
+    const folderId = await this.resolveFolderSegments(splitSegments(path), false);
+    if (folderId === null) return;
+    await this.patchMetadata(folderId, { trashed: true }, path);
+    for (const cached of [...this.idCache.keys()]) {
+      if (cached === path || cached.startsWith(`${path}/`)) this.idCache.delete(cached);
+    }
+  }
+
+  private async patchMetadata(id: string, metadata: object, path: string): Promise<void> {
+    const res = await this.authedFetch(metadataUrl(id), HTTP_PATCH, {
+      headers: { [CONTENT_TYPE_HEADER]: JSON_CONTENT_TYPE },
+      body: JSON.stringify(metadata),
+    });
+    await this.ensureOk(res, 'set metadata', path);
+  }
+
   // --- read plumbing (with one stale-cache eviction retry) -----------------
 
   /**
@@ -933,6 +965,8 @@ export const createGoogleDriveProvider = (
     writeBinary: (path, body, contentType) => wrap(() => impl.writeBinary(path, body, contentType)),
     ensureDir: (paths) => wrap(() => impl.ensureDir(paths)),
     deleteDir: (path) => wrap(() => impl.deleteDir(path)),
+    renameDir: (from, to) => wrap(() => impl.renameDir(from, to)),
+    trashDir: (path) => wrap(() => impl.trashDir(path)),
   };
 
   if (isTauriAppPlatform()) {

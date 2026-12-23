@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book } from '@/types/book';
 
 const mockOpen = vi.hoisted(() => vi.fn());
@@ -20,69 +20,86 @@ import {
   findKLibDuplicates,
   planKLibRemoval,
   removeKLibCopies,
+  type KLibCopy,
   type KLibDuplicatesReader,
 } from '@/services/klib/duplicates';
 import { memoryFs } from './klibMemoryFs';
 
+const OWN_FOLDER = '/klib/Books';
+
 /** KLib's own storage (Books/) and the device's files, in memory. */
 const makeFileSystem = (device: ReturnType<typeof memoryFs>) => {
   const own = new Map<string, string>();
+  const read = (path: string, base: string) => {
+    const content = base === 'None' ? device.files.get(path) : own.get(path);
+    if (content === undefined) throw new Error(`No ${path}`);
+    return content;
+  };
+  const inside = (dir: string) => [...own.keys()].filter((path) => path.startsWith(`${dir}/`));
   const fileSystem = {
-    openFile: async (path: string, base: string) => {
-      const content = base === 'None' ? device.files.get(path) : own.get(path);
-      if (content === undefined) throw new Error(`No ${path}`);
-      return new File([content], path);
-    },
+    openFile: async (path: string, base: string) =>
+      new File([read(path, base)], path.split('/').pop()!),
     exists: async (path: string, base: string) =>
-      base === 'None' ? device.exists(path) : own.has(path),
+      base === 'None' ? device.exists(path) : own.has(path) || inside(path).length > 0,
     readFile: async (path: string) => own.get(path) ?? '',
-    writeFile: async (path: string, _base: string, content: string) => void own.set(path, content),
+    writeFile: async (path: string, _base: string, content: string | File | ArrayBuffer) =>
+      void own.set(
+        path,
+        typeof content === 'string' ? content : await new Response(content).text(),
+      ),
+    copyFile: async (from: string, base: string, to: string) => void own.set(to, read(from, base)),
+    removeFile: async (path: string) => {
+      if (!own.delete(path)) throw new Error(`No ${path}`);
+    },
     createDir: async () => {},
-    removeDir: async () => {},
-    readDir: async () => [],
-    getPrefix: async () => '/klib/Books',
+    removeDir: async (dir: string) => inside(dir).forEach((path) => own.delete(path)),
+    readDir: async (dir: string) =>
+      inside(dir).map((path) => ({ path: path.slice(dir.length + 1), size: 1 })),
+    stats: async (path: string, base: string) => ({ size: read(path, base).length }),
+    getPrefix: async () => OWN_FOLDER,
   };
   return { own, fileSystem: fileSystem as unknown as FileSystem };
 };
 
-describe('KLib duplicates: keeping another version of a book', () => {
-  it('imports the kept version, carries the notes over, then deletes the other file', async () => {
-    const metadata = { title: 'Dune', author: 'Herbert', language: 'en', identifier: 'isbn-1' };
-    mockOpen.mockResolvedValue({ book: { metadata, getCover: async () => null }, format: 'EPUB' });
-    const device = memoryFs(['/b/old.epub', '/b/new.epub']);
-    const { own, fileSystem } = makeFileSystem(device);
-    let library: Book[] = [];
-    const saveBookConfig = async (book: Book, config: unknown) =>
-      void own.set(`${book.hash}/config.json`, JSON.stringify(config));
-    const importInPlace = async (path: string) => {
-      await BookSvc.importBook(fileSystem, path, library, {
-        inPlace: true,
-        saveBookConfig,
-        generateCoverImageUrl: async () => '',
-        osPlatform: 'linux',
-      } as Parameters<typeof BookSvc.importBook>[3]);
-    };
-    await importInPlace('/b/old.epub');
-    await importInPlace('/b/new.epub');
-    const live = () => library.filter((book) => !book.deletedAt);
-    expect(live()).toHaveLength(1);
-    expect(live()[0]).toMatchObject({ filePath: '/b/new.epub', altFilePaths: ['/b/old.epub'] });
-    const config = { bookHash: live()[0]!.hash, booknotes: [{ id: 'n1', updatedAt: 1 }] };
-    own.set(`${live()[0]!.hash}/config.json`, JSON.stringify(config));
-    live()[0]!.readingStatus = 'finished';
+const OLD = '/b/old.epub';
+const NEW = '/b/new.epub';
 
-    const reader: KLibDuplicatesReader = {
-      openFile: (path) => fileSystem.openFile(path, 'None'),
-      getBookFileSize: async (book) => device.files.get(book.filePath!)?.length ?? null,
-      loadNotes: async () => [],
-    };
-    const groups = await findKLibDuplicates(library, reader);
-    expect(groups[0]!.copies.map((c) => [c.path, c.identical])).toEqual([
-      ['/b/new.epub', false],
-      ['/b/old.epub', false],
-    ]);
-    const plan = planKLibRemoval(groups, new Set([groups[0]!.copies[0]!.id]));
-    const result = await removeKLibCopies(plan, false, {
+/** Two versions of one book, imported by the library's own import. */
+describe('KLib duplicates: two versions of a book', () => {
+  let device: ReturnType<typeof memoryFs>;
+  let own: Map<string, string>;
+  let fileSystem: FileSystem;
+  let library: Book[];
+
+  const importFile = (file: string | File, inPlace: boolean) =>
+    BookSvc.importBook(fileSystem, file, library, {
+      inPlace,
+      klibKeepReplaced: true,
+      saveBookConfig: async (book: Book, config: unknown) =>
+        void own.set(`${book.hash}/config.json`, JSON.stringify(config)),
+      generateCoverImageUrl: async () => '',
+      osPlatform: 'linux',
+    } as Parameters<typeof BookSvc.importBook>[3]);
+  const live = () => {
+    const books = library.filter((book) => !book.deletedAt);
+    expect(books).toHaveLength(1);
+    return books[0]!;
+  };
+  const deviceFiles = () => [...device.files.keys()].sort();
+  /** What the files in KLib's own folder hold. */
+  const ownFiles = () =>
+    [...own].flatMap(([path, content]) => (path.endsWith('.epub') ? [content] : [])).sort();
+  const reader: KLibDuplicatesReader = {
+    openFile: (path, isOwn) => fileSystem.openFile(path, isOwn ? 'Books' : 'None'),
+    openBook: async (book) => (await BookSvc.loadBookContent(fileSystem, book)).file,
+    getBookFileSize: (book) => BookSvc.getBookFileSize(fileSystem, book),
+    loadNotes: async () => [],
+  };
+  /** Finds the copies and removes the ones picked. */
+  const remove = async (pick: (copy: KLibCopy) => boolean) => {
+    const [group] = await findKLibDuplicates(library, reader);
+    const ticked = group!.copies.filter(pick).map((copy) => copy.id);
+    return removeKLibCopies(planKLibRemoval([group!], new Set(ticked)), false, {
       ops: device,
       reader,
       getLibrary: () => library,
@@ -90,17 +107,170 @@ describe('KLib duplicates: keeping another version of a book', () => {
         library = [...new Map([...library, ...books].map((b) => [b.hash, b])).values()];
       },
       removeBooks: async () => {},
-      readBookFrom: importInPlace,
+      readBookFrom: async (path, isOwn) => {
+        await importFile(isOwn ? await reader.openFile(path, true) : path, !isOwn);
+      },
+      deleteOwnFile: (path) => fileSystem.removeFile(path, 'Books'),
+      ownFolder: OWN_FOLDER,
     });
+  };
+  const listed = async () =>
+    (await findKLibDuplicates(library, reader)).map(({ copies }) =>
+      copies.map(({ path, own: isOwn, extra, identical }) => [
+        isOwn ? 'own' : path,
+        extra ? (identical ? 'identical' : 'version') : 'read',
+      ]),
+    );
+  /** The reader's place in the book, to see it move over. */
+  const readTheBook = () => {
+    const config = { bookHash: live().hash, booknotes: [{ id: 'n1', updatedAt: 1 }] };
+    own.set(`${live().hash}/config.json`, JSON.stringify(config));
+    live().readingStatus = 'finished';
+  };
+  const expectReadingKept = () => {
+    expect(live().readingStatus).toBe('finished');
+    expect(JSON.parse(own.get(`${live().hash}/config.json`)!).booknotes).toHaveLength(1);
+  };
 
-    expect(result).toEqual({ removed: 1, failed: 0 });
-    expect([...device.files.keys()]).toEqual(['/b/old.epub']);
-    expect(live()).toHaveLength(1);
-    expect(live()[0]).toMatchObject({
-      filePath: '/b/old.epub',
-      altFilePaths: undefined,
-      readingStatus: 'finished',
+  beforeEach(() => {
+    const metadata = { title: 'Dune', author: 'Herbert', language: 'en', identifier: 'isbn-1' };
+    mockOpen.mockResolvedValue({ book: { metadata, getCover: async () => null }, format: 'EPUB' });
+    device = memoryFs([OLD, NEW]);
+    device.files.set(OLD, 'the older version');
+    device.files.set(NEW, 'the newer version, longer');
+    ({ own, fileSystem } = makeFileSystem(device));
+    library = [];
+  });
+
+  it('imports the kept version, carries the notes over, then deletes the other file', async () => {
+    await importFile(OLD, true);
+    await importFile(NEW, true);
+    readTheBook();
+    expect(await listed()).toEqual([
+      [
+        [NEW, 'read'],
+        [OLD, 'version'],
+      ],
+    ]);
+    expect(await remove((copy) => !copy.extra)).toEqual({ removed: 1, failed: 0 });
+    expect(deviceFiles()).toEqual([OLD]);
+    expect(live()).toMatchObject({ filePath: OLD, altFilePaths: undefined });
+    expectReadingKept();
+  });
+
+  it('lists the older file KLib kept, and deletes it when that is the choice', async () => {
+    await importFile(OLD, false);
+    await importFile(NEW, false);
+    readTheBook();
+    expect(await listed()).toEqual([
+      [
+        ['own', 'read'],
+        ['own', 'version'],
+      ],
+    ]);
+    expect(await remove((copy) => copy.extra)).toEqual({ removed: 1, failed: 0 });
+    expect(ownFiles()).toEqual(['the newer version, longer']);
+    expect(live().klibKeptCopies).toBeUndefined();
+    expectReadingKept();
+    expect(await listed()).toEqual([]);
+    // The reader's own files were only copied from.
+    expect(deviceFiles()).toEqual([NEW, OLD]);
+  });
+
+  it('goes back to the older file KLib kept, with the notes, and deletes the newer', async () => {
+    await importFile(OLD, false);
+    const older = live().hash;
+    await importFile(NEW, false);
+    readTheBook();
+    expect(await remove((copy) => !copy.extra)).toEqual({ removed: 1, failed: 0 });
+    expect(live().hash).toBe(older);
+    expect(live().klibKeptCopies).toBeUndefined();
+    expect(ownFiles()).toEqual(['the older version']);
+    expectReadingKept();
+    expect(await listed()).toEqual([]);
+  });
+
+  it('goes back to the older file in its folder, and deletes the copy KLib made', async () => {
+    await importFile(OLD, true);
+    await importFile(NEW, false);
+    readTheBook();
+    expect(await listed()).toEqual([
+      [
+        ['own', 'read'],
+        [OLD, 'version'],
+      ],
+    ]);
+    expect(await remove((copy) => copy.own)).toEqual({ removed: 1, failed: 0 });
+    expect(live()).toMatchObject({ filePath: OLD, altFilePaths: undefined });
+    expect(live().klibKeptCopies).toBeUndefined();
+    expect(ownFiles()).toEqual([]);
+    expect(deviceFiles()).toEqual([NEW, OLD]);
+    expectReadingKept();
+  });
+
+  it('deletes the older file in its folder and keeps the copy KLib made', async () => {
+    await importFile(OLD, true);
+    await importFile(NEW, false);
+    expect(await remove((copy) => !copy.own)).toEqual({ removed: 1, failed: 0 });
+    expect(live().altFilePaths).toBeUndefined();
+    expect(ownFiles()).toEqual(['the newer version, longer']);
+    expect(deviceFiles()).toEqual([NEW]);
+  });
+
+  it('reads the book from its folder again when its identical copy in KLib goes', async () => {
+    await importFile(OLD, true);
+    await importFile(NEW, false);
+    await importFile(OLD, false);
+    expect(await listed()).toEqual([
+      [
+        ['own', 'read'],
+        [OLD, 'identical'],
+        ['own', 'version'],
+      ],
+    ]);
+    readTheBook();
+    expect(await remove((copy) => copy.own)).toEqual({ removed: 2, failed: 0 });
+    expect(live()).toMatchObject({ filePath: OLD, altFilePaths: undefined });
+    expect(ownFiles()).toEqual([]);
+    expect(await reader.openBook(live()).then((file) => file.text())).toBe('the older version');
+    expectReadingKept();
+  });
+
+  it("never deletes the kept file by another name, when a folder is KLib's own", async () => {
+    // The reader watches KLib's own folder, so the library knows a file twice.
+    const knowTwice = (path: string, content: string) => {
+      device.files.set(`${OWN_FOLDER}/${path}`, content);
+      live().altFilePaths = [`${OWN_FOLDER}/${path}`];
+    };
+    await importFile(OLD, false);
+    knowTwice(`${live().hash}/Dune.epub`, 'the older version');
+    expect(await remove((copy) => copy.own)).toEqual({ removed: 0, failed: 1 });
+    expect(ownFiles()).toEqual(['the older version']);
+
+    library = library.map((book) => ({ ...book, filePath: undefined, altFilePaths: undefined }));
+    await importFile(NEW, false);
+    knowTwice(live().klibKeptCopies![0]!, 'the older version');
+    expect(await remove((copy) => copy.own)).toEqual({ removed: 1, failed: 1 });
+    expect(ownFiles()).toEqual(['the older version']);
+  });
+
+  it("leaves KLib's kept file alone when a sync brought its own book back", async () => {
+    await importFile(OLD, false);
+    const older = { ...live() };
+    await importFile(NEW, false);
+    const [group] = await findKLibDuplicates(library, reader);
+    const kept = group!.copies.find((copy) => copy.extra)!;
+    library = [...library.filter((book) => book.hash !== older.hash), older];
+    const result = await removeKLibCopies(planKLibRemoval([group!], new Set([kept.id])), false, {
+      ops: device,
+      reader,
+      getLibrary: () => library,
+      updateBooks: async () => {},
+      removeBooks: async () => {},
+      readBookFrom: async () => {},
+      deleteOwnFile: (path) => fileSystem.removeFile(path, 'Books'),
     });
-    expect(JSON.parse(own.get(`${live()[0]!.hash}/config.json`)!).booknotes).toHaveLength(1);
+    expect(result).toEqual({ removed: 0, failed: 1 });
+    expect(ownFiles()).toHaveLength(2);
   });
 });

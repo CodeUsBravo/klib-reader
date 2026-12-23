@@ -10,7 +10,8 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useFileSyncStore } from '@/store/fileSyncStore';
 import { eventDispatcher } from '@/utils/event';
 import { formatSyncFailure } from '@/services/sync/file/syncResult';
-import { FileSyncEngine } from '@/services/sync/file/engine';
+import { FileSyncEngine, type SyncLibraryOptions } from '@/services/sync/file/engine';
+import { syncOldFolder } from '@/services/klib/syncFolder';
 import { syncFonts } from '@/services/sync/file/fonts';
 import { FileSyncError } from '@/services/sync/file/provider';
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
@@ -153,7 +154,7 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
       const store = createAppLocalStore({ appService, settings, envConfig });
       const engine = new FileSyncEngine(provider, store);
       const strategy = stored.strategy === 'prompt' ? 'silent' : (stored.strategy ?? 'silent');
-      const result = await engine.syncLibrary(currentLibrary, {
+      const options: SyncLibraryOptions = {
         strategy,
         syncBooks: stored.syncBooks ?? false,
         fullSync: stored.fullSync ?? false,
@@ -166,7 +167,13 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
             book.title || book.hash.slice(0, 8),
           );
         },
-      });
+      };
+      // KLib Reader: what devices on an older build sync comes in first.
+      await syncOldFolder(provider, kind, store, options).catch((e) =>
+        console.warn('[cloudSync] sync with the old folder failed', kind, e),
+      );
+      currentLibrary = useLibraryStore.getState().library;
+      const result = await engine.syncLibrary(currentLibrary, options);
 
       recordLibraryPass(kind, result);
       // Custom fonts ride the same pass (#7793); a font failure is not a library one.

@@ -6,6 +6,7 @@ import { useTranslation, type TranslationFunc } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { FileSyncError } from '@/services/sync/file/provider';
+import { KLIB_SYNC_DIR } from '@/services/klib/syncFolder';
 import { createS3Provider } from '@/services/sync/providers/s3/S3Provider';
 import { SectionTitle } from '../primitives';
 import FileSyncForm from './FileSyncForm';
@@ -96,7 +97,7 @@ const S3Form: React.FC = () => {
     try {
       // One signed listing under the sync namespace validates endpoint,
       // bucket, and keys in a single round-trip (empty result included).
-      await createS3Provider(draft).list('/Readest');
+      await createS3Provider(draft).list(`/${KLIB_SYNC_DIR}`);
     } catch (e) {
       eventDispatcher.dispatch('toast', {
         type: 'error',

@@ -18,23 +18,87 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
+### Added
+
+- **Find Duplicates** shows the full name and folder of each file, says which one
+  KLib opens, and also lists KLib's own older copy of a book. It opens by itself
+  after an import that brings in a second file of a book you have.
+- Deleting one of two files keeps your reading place and notes with the one that
+  stays.
+
 ### Changed
 
+- **Two files of the same book are one entry in the library**, always, and Find
+  Duplicates lists both files until you choose which one to delete. An import no
+  longer deletes KLib's own copy of the older file.
+- **The sync folder in Google Drive is called "KLib Reader"**, not "Readest". The
+  first sync renames the old folder with everything in it, so reading places,
+  highlights and notes stay and nothing is uploaded again. A phone or PC still on
+  an older build starts a new "Readest" folder: KLib syncs with that one too, in
+  both directions. When no older build has written to it for two weeks and
+  everything in it is also in "KLib Reader", KLib moves it to Drive's trash, where
+  Google keeps it for 30 days.
+- **Last Readest names replaced** by KLib Reader: the media controls on the PC,
+  the page that saves a web article, the bookshelf widget's message, the note type
+  for new Anki cards on the phone, the Discord button, the password store entry on
+  Windows and Linux (moved over at the first start, so you stay signed in), and
+  Hungarian, Slovenian, Swedish and Uzbek texts that add an ending to the name.
 - The Linux package describes itself as "Read and organize your books, comics
   and audiobooks", maintained by KLib Reader. It still carried Readest's text.
 
-### Known issues
+### Errors found and fixed
 
-- Two different files of the same book (same title, author and details) can show
-  as one entry or two after a restart, by chance (4 of 8 tries). A fix that
-  always makes them one entry was tried on 2026-12-22 (10 of 10 tries) and taken
-  back out on 2026-12-23, before any build: you want to see both files and where
-  they are, and choose which one to delete. That is being built into Find
-  Duplicates.
-- When such a file is imported by copying it into KLib, KLib deletes its own copy
-  of the older file without asking. Files read in place, which is KLib's normal
-  way, are never deleted, and neither are your originals. Found on 2026-12-23;
-  Readest's own import does the same, so every build so far has it.
+- Two different files of the same book showed as one entry or two after a
+  restart, by chance (4 of 8 tries). Now one entry in 8 of 8 tries, with both
+  files kept. In every build so far.
+- Importing a second file by copying it deleted KLib's own copy of the older one
+  without asking. In every build so far.
+- Importing the older of two files again made KLib forget where the newer one is.
+  In every build so far.
+- Find Duplicates could list a Word or RTF original as another version of its book
+  and delete it. In Android build 7 and Desktop build 3.
+- On Linux, KLib could not start while Readest was running: both used the same ID,
+  so KLib handed its launch to Readest. Found in the code. In every Desktop build
+  so far.
+- On Windows and Linux, KLib and Readest shared one entry in the password store
+  and could overwrite each other's sign-ins. In every Desktop build so far.
+- Opening a klibreader:// link, such as one in an exported note, also tried to
+  open the link as a book file. Since Android build 6 and Desktop build 1.
+- Footnotes at the bottom of the page: a note too long for its space could lose
+  its first lines, and a note that just fitted was faded as if it went on. In
+  every build with footnotes on the page.
+
+### Still named Readest, on purpose
+
+- The credit to Readest in About, the README and the source code: the AGPL-3.0
+  licence asks for it.
+- The folder "Readest" inside KLib's own data folder on each device, or in the
+  place you chose with Change Data Location. It holds the whole library; renaming it needs a try on a real phone first.
+- An Anki note type "Readest Vocabulary" that is already in AnkiDroid: apps can't
+  rename one. You can, in AnkiDroid under Manage note types; KLib then finds it if
+  you call it "KLib Reader Vocabulary".
+- "Readest" as the app's name in Discord's own status, if you turn on "Show on
+  Discord": that name belongs to Readest's Discord registration. KLib needs one of
+  its own.
+- Readest's name for its own files when you import them, old readest:// links, and
+  names inside the code that nobody sees and that Readest's updates rely on.
+
+### Checks
+
+- All 20,166 automated tests that ran pass (37 are skipped by design). One failed
+  in the full run because the test machine was busy compiling, and passed when run
+  alone.
+- Layout tests in a real browser: 2,152 of 2,160 pass and 1 is skipped. The other
+  7 (Word Lens, footnote popup) are the ones that fail on this test machine with
+  Readest's own code too.
+- The Drive folder rename was tested with Readest's and KLib's sync code against a
+  simulated Google Drive, with an updated phone and a PC on the old build, and in
+  the app against a test server. It has not yet run against the real Google Drive.
+- The Windows/Linux program compiles on Linux and its own tests for the changed
+  parts pass (50 of 50). The Android code and the Windows-only code are compiled
+  for the first time in the next build.
+- Not tried yet: deleting real files with Find Duplicates on a phone or in the
+  Windows app.
 
 ---
 
@@ -181,7 +245,7 @@ Measured on 5,000 made-up books at phone size with the processor slowed 4 times
   one book until the app restarts; after a restart there are one or two,
   differently from run to run. Readest merges such copies by their metadata,
   and the merge and the save race. Same before and after the speed work (8
-  tries each). Find Duplicates lists both when there are two. Still open, see
+  tries each). Find Duplicates lists both when there are two. Fixed, see
   Unreleased.
 - 7 layout tests (Word Lens, footnote popup) fail in the cloud test machine for
   Readest's own code as well, so they say nothing about KLib.

@@ -29,6 +29,7 @@ import {
   normalizeRootPath,
   WebDAVEntry,
 } from '@/services/sync/providers/webdav/client';
+import { klibSyncPath, withKLibSyncFolder } from '@/services/klib/syncFolder';
 import { buildBasePath, SYNC_BOOKS_DIR } from '@/services/sync/file/layout';
 import { createWebDAVProvider } from '@/services/sync/providers/webdav/WebDAVProvider';
 import { deleteRemoteBookDir } from '@/services/sync/file/engine';
@@ -75,7 +76,7 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
 
   // Provider for the engine-level cleanup helper (orphan GC). The browse
   // pane is WebDAV-specific UI, so it builds the WebDAV provider directly.
-  const provider = useMemo(() => createWebDAVProvider(settings), [settings]);
+  const provider = useMemo(() => withKLibSyncFolder(createWebDAVProvider(settings)), [settings]);
 
   // Absolute path of the per-book hash directories. When the user has
   // drilled into this exact path, each row's `entry.name` is a content
@@ -84,10 +85,10 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
   // rootPath; `buildBasePath` already drops trailing slashes so this
   // can be string-compared against `currentPath` without further
   // normalisation.
-  const booksDirPath = useMemo(
-    () => `${buildBasePath(settings.rootPath || '/')}/${SYNC_BOOKS_DIR}`,
-    [settings.rootPath],
-  );
+  const booksDirPath = useMemo(() => {
+    const rootPath = settings.rootPath || '/';
+    return klibSyncPath(rootPath, `${buildBasePath(rootPath)}/${SYNC_BOOKS_DIR}`);
+  }, [settings.rootPath]);
 
   // `currentPath` may differ from `savedRoot` once the user drills
   // into sub-folders. Seeded from saved root so the first render

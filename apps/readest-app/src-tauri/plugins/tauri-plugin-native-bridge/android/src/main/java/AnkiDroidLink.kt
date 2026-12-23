@@ -15,7 +15,10 @@ import java.io.IOException
 object AnkiDroidLink {
     const val PACKAGE = "com.ichi2.anki"
     const val PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
-    const val NOTE_TYPE_NAME = "Readest Vocabulary"
+    const val NOTE_TYPE_NAME = "KLib Reader Vocabulary"
+
+    /** What KLib's builds up to Android 7 called it; AnkiDroid can't rename a note type. */
+    private const val OLD_NOTE_TYPE_NAME = "Readest Vocabulary"
 
     /**
      * The note type's fields. Sync matches notes on Front and reads hints from
@@ -222,9 +225,12 @@ object AnkiDroidLink {
             )
         }
 
-    /** The Readest note type's id and field names, or null before Sync first created it. */
+    /** KLib Reader's note type's id and field names, or null before Sync first created it. */
     fun findNoteType(cr: ContentResolver): Pair<Long, List<String>>? =
-        listNoteTypes(cr).firstOrNull { it.name == NOTE_TYPE_NAME }?.let { it.id to it.fields }
+        listNoteTypes(cr).let { types ->
+            types.firstOrNull { it.name == NOTE_TYPE_NAME }
+                ?: types.firstOrNull { it.name == OLD_NOTE_TYPE_NAME }
+        }?.let { it.id to it.fields }
 
     /** True when the note type exists and isn't fully upgraded (see [outdated]). */
     fun noteTypeOutdated(cr: ContentResolver): Boolean {

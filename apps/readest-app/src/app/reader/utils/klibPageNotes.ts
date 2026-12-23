@@ -846,7 +846,10 @@ const layout = (doc: Document, state: DocState) => {
       continue;
     }
     for (const i of chosen) block.inner.append(makeNote(doc, notes[i]!));
-    if (height > fill + 1) block.inner.classList.add('clip');
+    // Fade only a note that goes on: not for the space below the last one, but
+    // also for a note longer than the share of the page notes may take.
+    const text = chosen.reduce((sum, i) => sum + heights[i]!, fixed) - gap;
+    if (text > fill + 1) block.inner.classList.add('clip');
     block.host.style.setProperty('height', `${fill}px`, 'important');
     rect = block.host.getBoundingClientRect();
     state.blocks.push({ host: block.host, page: pageOf(g, rect), top: rect.top });
