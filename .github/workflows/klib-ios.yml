@@ -10,7 +10,7 @@
 #
 # Everything is one job on one machine on purpose: GitHub is often short of
 # Macs, and cancels a job that got none within 15 minutes ("not acquired by
-# Runner"). Run it again later when that happens.
+# Runner"). The jobs at the end then line up again, for about an hour in all.
 name: KLib iPhone
 
 on:
@@ -35,7 +35,7 @@ jobs:
     # Readest's iPhone code needs the iOS 27 SDK, which this machine type has.
     runs-on: xcode-27
     timeout-minutes: 180
-    steps:
+    steps: &build
       # The machine's default Xcode has no simulated iPhone 17 for its SDK. Set
       # for the whole machine, because Tauri doesn't pass DEVELOPER_DIR on.
       - name: choose Xcode
@@ -175,3 +175,27 @@ jobs:
             --title "KLib Reader ${VERSION} (iPhone build ${GITHUB_RUN_NUMBER})" \
             --notes "iPhone app, not signed. Install it from a PC with Sideloadly or AltStore and your own Apple ID; it can't be opened on the iPhone directly." \
             --prerelease
+
+  iphone-try-2:
+    # Only when GitHub had no Mac for the try before; a build that failed stays failed.
+    if: ${{ !cancelled() && needs.iphone.result == 'cancelled' }}
+    needs: iphone
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps: *build
+
+  iphone-try-3:
+    # Only when GitHub had no Mac for the try before; a build that failed stays failed.
+    if: ${{ !cancelled() && needs.iphone-try-2.result == 'cancelled' }}
+    needs: iphone-try-2
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps: *build
+
+  iphone-try-4:
+    # Only when GitHub had no Mac for the try before; a build that failed stays failed.
+    if: ${{ !cancelled() && needs.iphone-try-3.result == 'cancelled' }}
+    needs: iphone-try-3
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps: *build
