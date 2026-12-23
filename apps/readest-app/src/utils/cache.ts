@@ -80,6 +80,13 @@ const KEPT_SIDECARS = new Set(['cover.png', 'config.json', 'nav.json']);
 const ORPHAN_SETTLE_MS = 60 * 60 * 1000;
 
 /**
+ * KLib Reader: the older files live books keep (`Book.klibKeptCopies`), in the
+ * dirs of their old hashes, until the reader picks one in Find Duplicates.
+ */
+const keptCopiesOf = (books: Book[]): Set<string> =>
+  new Set(books.flatMap((book) => (book.deletedAt ? [] : (book.klibKeptCopies ?? []))));
+
+/**
  * Files under Books/ that no live library book owns, as deletable entries:
  * everything but the kept sidecars in a `<hash>/` dir with no library row
  * (an import killed before the library was saved) or with a soft-deleted one
@@ -99,6 +106,7 @@ export const getOrphanedBookEntries = async (
   // a tombstone for the same hash.
   const liveHashes = new Set(books.filter((book) => !book.deletedAt).map((book) => book.hash));
   const deletedHashes = new Set(books.filter((book) => book.deletedAt).map((book) => book.hash));
+  const keptCopies = keptCopiesOf(books);
   let files: FileItem[];
   try {
     // Scan by absolute path: a base-relative read of 'Books' resolves to a
@@ -129,6 +137,7 @@ export const getOrphanedBookEntries = async (
     const dir = getBookDirOfPath(file.path);
     if (!dir || liveHashes.has(dir)) continue;
     const path = file.path.replace(/\\/g, '/');
+    if (keptCopies.has(path)) continue;
     if (!includeDeletedBooks || !deletedHashes.has(dir)) {
       if (KEPT_SIDECARS.has(path.slice(dir.length + 1))) continue;
       if (path.startsWith(`${getAudiobookDirectory(dir)}/`)) continue;
@@ -145,8 +154,12 @@ export const getOrphanedBookEntries = async (
  */
 export const withoutLiveBookEntries = (entries: CacheEntry[], books: Book[]): CacheEntry[] => {
   const live = new Set(books.filter((book) => !book.deletedAt).map((book) => book.hash));
+  const keptCopies = keptCopiesOf(books);
   return entries.filter(
-    (entry) => entry.base !== 'Books' || !live.has(getBookDirOfPath(entry.path) ?? ''),
+    (entry) =>
+      entry.base !== 'Books' ||
+      (!live.has(getBookDirOfPath(entry.path) ?? '') &&
+        !keptCopies.has(entry.path.replace(/\\/g, '/'))),
   );
 };
 
