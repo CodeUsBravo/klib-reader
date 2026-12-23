@@ -120,16 +120,32 @@ describe('the whole-library ReadEra import', () => {
   }, 60000);
 
   it('keeps the order the books were read in', async () => {
-    const { run } = setup([book('a'), book('b'), book('c'), book('kept', { updatedAt: 2000 })], {});
+    const { run } = setup(
+      [
+        book('kept', { updatedAt: 900 }),
+        book('a'),
+        book('b'),
+        book('c'),
+        // Read in KLib since the others were added.
+        book('reading', { updatedAt: 5000, progress: [80, 100] }),
+      ],
+      {},
+    );
     const read = (at: number) => ({
       doc_last_read_time: at,
       doc_position: JSON.stringify({ ratio: 0.5, page: 1, pagesCount: 2 }),
     });
-    await run([doc('a', read(20)), doc('b', read(30)), doc('c', read(10)), doc('kept')]);
+    await run([
+      doc('a', read(20)),
+      doc('b', read(30)),
+      doc('c', read(10)),
+      doc('kept'),
+      doc('reading', { ...read(40), doc_favorites_time: 1 }),
+    ]);
     const order = [...useLibraryStore.getState().library]
       .sort((x, y) => y.updatedAt - x.updatedAt)
       .map((b) => b.hash);
-    expect(order).toEqual(['b', 'a', 'c', 'kept']);
-    expect(row('kept').updatedAt).toBe(2000);
+    expect(order).toEqual(['reading', 'b', 'a', 'c', 'kept']);
+    expect(row('kept').updatedAt).toBe(900);
   }, 60000);
 });

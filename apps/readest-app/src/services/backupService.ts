@@ -32,7 +32,7 @@ import {
   mergeBookMetadata as mergeSyncedBook,
   mergeNotes,
 } from '@/services/sync/file/merge';
-import { changedRowDate, isFurtherRead } from '@/services/klib/readingPlace';
+import { changedRowDates, isFurtherRead } from '@/services/klib/readingPlace';
 
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
@@ -974,13 +974,13 @@ async function restoreLibraryEntries(
   // next sync, without disturbing the library's "Updated" sort order.
   reviveRestoredBooks(revivedBooks);
 
-  const now = Date.now();
-  [...mergedRows.values()]
-    .sort((a, b) => b.backup.updatedAt - a.backup.updatedAt)
-    .forEach(({ book, before, backup }, rank) => {
-      if (!changedConfigs.has(book.hash) && !rowChanged(before, book)) return;
-      book.updatedAt = changedRowDate(before, { readAt: backup.updatedAt, rank, now });
-    });
+  const changedRows = [...mergedRows.values()]
+    .filter(({ book, before }) => changedConfigs.has(book.hash) || rowChanged(before, book))
+    .map((row) => ({ ...row, readAt: row.backup.updatedAt }));
+  const dates = changedRowDates(changedRows, Date.now());
+  changedRows.forEach(({ book }, i) => {
+    book.updatedAt = dates[i]!;
+  });
 
   // Save merged library
   await appService.saveLibraryBooks(currentBooks);

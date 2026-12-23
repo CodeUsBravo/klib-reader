@@ -38,7 +38,7 @@ import {
   readEraWordPlacesByDoc,
   unplacedReadEraWords,
 } from './readEraWords';
-import { type PagePair, changedRowDate, samePages } from './readingPlace';
+import { type PagePair, changedRowDates, samePages } from './readingPlace';
 
 export type ReadEraJobStatus =
   | 'idle'
@@ -160,13 +160,9 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
       // The library rows first: one save for the whole library.
       const library = emptyLibraryChanges();
       const { getGroupId, hashIndex } = useLibraryStore.getState();
-      const changed: Book[] = [];
+      const changed: { before: Book; readAt?: number; book: Book }[] = [];
       const byKind: Record<ReadEraMatchKind, number> = { file: 0, title: 0, md5: 0 };
-      const startedAt = Date.now();
-      const lastReadFirst = [...matches].sort(
-        (a, b) => (b.doc.lastReadAt ?? 0) - (a.doc.lastReadAt ?? 0),
-      );
-      for (const [rank, match] of lastReadFirst.entries()) {
+      for (const match of matches) {
         byKind[match.by] += 1;
         const { library: current } = useLibraryStore.getState();
         const index = hashIndex.get(match.book.hash);
@@ -176,18 +172,17 @@ export const useReadEraImportJob = create<ReadEraJobState>((set, get) => ({
           getGroupId,
         });
         if (result.book === book) continue;
-        const updatedAt = changedRowDate(book, {
-          readAt: match.doc.lastReadAt,
-          rank,
-          now: startedAt,
-        });
-        changed.push({ ...result.book, updatedAt });
+        changed.push({ before: book, readAt: match.doc.lastReadAt, book: result.book });
         for (const [key, value] of Object.entries(result.changes)) {
           library[key as keyof ReadEraLibraryChanges] += value ?? 0;
         }
       }
       if (changed.length && !signal.aborted) {
-        await useLibraryStore.getState().updateBooks(envConfig, changed);
+        const dates = changedRowDates(changed, Date.now());
+        await useLibraryStore.getState().updateBooks(
+          envConfig,
+          changed.map(({ book }, i) => ({ ...book, updatedAt: dates[i]! })),
+        );
       }
 
       // KLib Reader: the dictionary words, with the books found above.
