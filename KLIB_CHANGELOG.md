@@ -40,6 +40,8 @@ Made after commit `fb17bda`, so not in Android build 8 and Desktop build 4.
 - Portuguese menus called favorite books "Favoritas" (the word meant for voices)
   and used the singular "Série" for the list of series.
 - "Select all" in the library was cut off in languages where it is longer.
+- **Clear Cache could delete the older file of a book** that KLib keeps so you can
+  choose in Find Duplicates: it took the file for a leftover. Error in `fb17bda`.
 
 ### Checks (2026-12-23)
 
@@ -153,6 +155,12 @@ Windows app). "Before" is commit `f94b88c`, run the same day.
   its own.
 - Readest's name for its own files when you import them, old readest:// links, and
   names inside the code that nobody sees and that Readest's updates rely on.
+
+### Known issues
+
+- Clear Cache (Manage Cache) can delete the older copy of a book that Find
+  Duplicates lists. The file KLib opens is not touched. Until the next build,
+  choose in Find Duplicates before you clear the cache. Fixed in Unreleased.
 
 ### Checks
 
