@@ -69,8 +69,8 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 
 - Sync: 9 new tests that all fail on the old code; 2,438 sync, library and settings
   tests pass. Not yet on a phone.
-- Find Duplicates: 12 new tests, most with the real import code; 7,549 related
-  tests pass; both choices tried in the web version at phone and PC size with a
+- Find Duplicates: 11 new tests, most with the real import code; 20,249 unit tests
+  pass, 0 fail (37 skipped); both choices tried in the web version at phone and PC size with a
   stand-in for device files. Not yet on a phone or in the Windows app.
 - Portuguese and names: 20,190 of 20,191 unit tests pass (37 skipped). The other
   one, in the reading statistics, failed in the full run and passed twice alone;
