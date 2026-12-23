@@ -121,6 +121,10 @@ export const ReadEraImportSummaryDialog = () => {
                 <Row label={_('Have read')} value={summary.library.haveRead} />
                 <Row label={_('Reading progress')} value={summary.library.progress} />
                 <Row label={_('Collections')} value={summary.library.collections} />
+                <Row
+                  label={_('Titles, authors and descriptions')}
+                  value={summary.library.details}
+                />
                 <Row label={_('Series', { context: 'list' })} value={summary.library.series} />
                 <Row label={_('Reviews')} value={summary.library.reviews} />
                 <Row label={_('Quotes, notes and bookmarks')} value={summary.notesAdded} />

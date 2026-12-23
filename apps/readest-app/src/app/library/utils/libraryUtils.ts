@@ -458,16 +458,21 @@ export const createBookFilter = (queryTerm: string | null) => {
  * Fraction of the book that has been read, in [0, 1]. `progress` is a 1-based
  * `[current, total]` page pair; books that have never been opened have no
  * progress and read 0 (they sort to the unread end).
+ *
+ * KLib Reader: a finished book is read to its end, wherever it was closed last.
  */
 const getBookReadRatio = (book: Book): number => {
+  if (book.readingStatus === 'finished') return 1;
   const [current, total] = book.progress ?? [];
   if (!current || !total || total <= 0) return 0;
   return current / total;
 };
 
 /** Percent read, or `null` when there's no progress to show. A total of 1
- * (e.g. a fixed-layout book with one page) reads as finished (100%). */
+ * (e.g. a fixed-layout book with one page) reads as finished (100%), and so
+ * does a book marked finished, even one closed halfway. */
 export const getProgressPercentage = (book: Book): number | null => {
+  if (book.readingStatus === 'finished') return 100;
   if (!book.progress || !book.progress[1]) return null;
   if (book.progress[1] === 1) return 100;
   const percentage = Math.round((book.progress[0] / book.progress[1]) * 100);

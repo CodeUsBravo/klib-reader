@@ -3,11 +3,16 @@ import type { Configuration, FileEntry, ZipWriter } from '@zip.js/zip.js';
 import { AppService, FileItem } from '@/types/system';
 import { EXTS } from '@/libs/document';
 import { isTauriAppPlatform } from '@/services/environment';
-import { Book, BookConfig, BookNote } from '@/types/book';
+import { Book, BookConfig } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import type { PageStatEvent, StatBook } from '@/types/statistics';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
-import { getBookDirOfPath, getLibraryFilename, getLocalBookFilename } from '@/utils/book';
+import {
+  getBookDirOfPath,
+  getCoverFilename,
+  getLibraryFilename,
+  getLocalBookFilename,
+} from '@/utils/book';
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { stampBookConfigSchema } from '@/utils/serializer';
 import { configureZip } from '@/utils/zip';
@@ -21,6 +26,13 @@ import {
 } from '@/services/vocabulary/persistence';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { hasCustomHeaders } from '@/utils/customHeaders';
+import { mergeTTSPacks } from '@/utils/ttsPacks';
+import {
+  configChanged,
+  mergeBookMetadata as mergeSyncedBook,
+  mergeNotes,
+} from '@/services/sync/file/merge';
+import { changedRowDates, isFurtherRead } from '@/services/klib/readingPlace';
 
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
@@ -364,49 +376,123 @@ export function mergeRestoredSettings(
   return merged;
 }
 
+/** What says where a book opens. It is only ever taken whole. */
+const PLACE_FIELDS = ['progress', 'location', 'xpointer', 'rsvpPosition'] as const;
+
+const isUnset = (value: unknown): boolean => value === undefined || value === null;
+
+/** `over`, with what only `under` has. */
+const fillFrom = <T extends object>(over: T, under: T): T => {
+  const filled = { ...over };
+  for (const key of Object.keys(under) as (keyof T)[]) {
+    if (isUnset(filled[key])) filled[key] = under[key];
+  }
+  return filled;
+};
+
 /**
- * Merge two BookConfigs: uses the config with higher reading progress as base,
- * then merges booknotes from both (deduplicating by id, latest updatedAt wins).
+ * Merge two BookConfigs. The place furthest into the book is kept, whole: how
+ * far it is read and where it opens. The other settings are those of the same
+ * side, with what only the other one has. Notes come from both, and of two
+ * copies of a note the one changed last wins.
  */
 export function mergeBookConfigs(
   current: Partial<BookConfig>,
   backup: Partial<BookConfig>,
 ): Partial<BookConfig> {
-  const currentPage = current.progress?.[0] ?? 0;
-  const backupPage = backup.progress?.[0] ?? 0;
+  const backupIsFurther =
+    isFurtherRead(backup.progress, current.progress) ||
+    (!!backup.location && !current.location && !current.progress);
+  const [winner, loser] = backupIsFurther ? [backup, current] : [current, backup];
+  const rest = { ...loser };
+  for (const field of PLACE_FIELDS) delete rest[field];
+  const merged = fillFrom<Partial<BookConfig>>(winner, rest);
+  // The recording on this device, whichever side was read further.
+  if (current.audiobook) merged.audiobook = current.audiobook;
+  const ttsPacks = mergeTTSPacks(current.ttsPacks, backup.ttsPacks);
+  if (ttsPacks) merged.ttsPacks = ttsPacks;
+  merged.booknotes = mergeNotes(current.booknotes ?? [], backup.booknotes ?? []);
 
-  // Use the config with higher progress as base
-  const base = backupPage > currentPage ? { ...backup } : { ...current };
-
-  // Merge booknotes from both configs
-  const noteMap = new Map<string, BookNote>();
-  for (const note of current.booknotes ?? []) {
-    noteMap.set(note.id, note);
+  // Newer than both, or the next sync puts back what the restore replaced.
+  const latest = Math.max(current.updatedAt ?? 0, backup.updatedAt ?? 0);
+  if (latest) {
+    const changed = configChanged(current as BookConfig, merged as BookConfig);
+    merged.updatedAt = changed ? latest + 1 : latest;
   }
-  for (const note of backup.booknotes ?? []) {
-    const existing = noteMap.get(note.id);
-    if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
-      noteMap.set(note.id, note);
-    }
-  }
-  base.booknotes = [...noteMap.values()];
-
-  return stampBookConfigSchema(base);
+  return stampBookConfigSchema(merged);
 }
 
 /**
- * Merge two Book metadata records: uses the one with higher updatedAt as base,
- * then reconciles timestamps. Only marks as deleted if BOTH sides agree.
+ * What describes this device's copy of a book, or is merged on a clock of its
+ * own: never taken from the backup only because this device has none.
+ */
+const NOT_FILLED_FROM_BACKUP = new Set<keyof Book>([
+  'filePath',
+  'altFilePaths',
+  'klibKeptCopies',
+  'coverImageUrl',
+  'coverHash',
+  'coverUpdatedAt',
+  'sourceTitle',
+  'syncedAt',
+  'deletedAt',
+  'fileSyncDeletionRequestedAt',
+  'readingStatus',
+  'readingStatusUpdatedAt',
+  'tags',
+  'metadataUpdatedAt',
+  'group',
+  'groupId',
+  'groupName',
+  'groupUpdatedAt',
+]);
+
+/**
+ * Merge two Book metadata records, as a sync does (services/sync/file/merge.ts):
+ * what the reader set merges on its own dates (status, review, group, title and
+ * tags), so a book imported again before the restore still gets it back. The
+ * place furthest into the book is kept. Only marks as deleted if BOTH sides
+ * agree.
  */
 export function mergeBookMetadata(current: Book, backup: Book): Book {
-  const base = backup.updatedAt > current.updatedAt ? { ...backup } : { ...current };
-  base.updatedAt = Math.max(current.updatedAt, backup.updatedAt);
-  base.createdAt = Math.min(current.createdAt, backup.createdAt);
+  const [newer, older] =
+    backup.updatedAt > current.updatedAt ? [backup, current] : [current, backup];
+  const merged = mergeSyncedBook(current, backup);
+  for (const key of Object.keys(backup) as (keyof Book)[]) {
+    if (isUnset(merged[key]) && !NOT_FILLED_FROM_BACKUP.has(key)) {
+      Object.assign(merged, { [key]: backup[key] });
+    }
+  }
+  // Set before these had dates, on one side only: kept.
+  if ((current.metadataUpdatedAt ?? 0) === (backup.metadataUpdatedAt ?? 0)) {
+    merged.tags = newer.tags ?? older.tags;
+  }
+  if ((current.readingStatusUpdatedAt ?? 0) === (backup.readingStatusUpdatedAt ?? 0)) {
+    merged.readingStatus = newer.readingStatus ?? older.readingStatus;
+  }
+  if (isFurtherRead(backup.progress, current.progress)) merged.progress = backup.progress;
+  else if (current.progress) merged.progress = current.progress;
+  // The file on this device is named after the title it had here.
+  if (!merged.sourceTitle && merged.title !== current.title) merged.sourceTitle = current.title;
+  // Deleted here: the file the backup knew may still be in its folder.
+  if (current.deletedAt && !merged.filePath) merged.filePath = backup.filePath;
+  merged.format = newer.format;
+  merged.updatedAt = Math.max(current.updatedAt, backup.updatedAt);
+  merged.createdAt = Math.min(current.createdAt, backup.createdAt);
   // Only deleted if BOTH sides agree
-  base.deletedAt =
+  merged.deletedAt =
     current.deletedAt && backup.deletedAt ? Math.max(current.deletedAt, backup.deletedAt) : null;
-  return base;
+  return merged;
 }
+
+/** Whether a merge gave the row anything this device didn't have. */
+const rowChanged = (before: Book, after: Book): boolean =>
+  (Object.keys({ ...before, ...after }) as (keyof Book)[]).some(
+    (key) =>
+      key !== 'updatedAt' &&
+      !(isUnset(before[key]) && isUnset(after[key])) &&
+      JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+  );
 
 /** A book restored from a backup whose local copy had been soft-deleted. */
 export interface RevivedBook {
@@ -755,6 +841,10 @@ async function restoreLibraryEntries(
   const configMerges: FileEntry[] = [];
   const bulkEntries: FileEntry[] = [];
   const orphanImports: FileEntry[] = [];
+  // Rows already in the library, as they were: one the restore changes takes a
+  // later date, so that the change reaches the other devices.
+  const mergedRows = new Map<string, { book: Book; before: Book; backup: Book }>();
+  const changedConfigs = new Set<string>();
 
   for (const backupBook of backupBooks) {
     const existingBook = currentBooksMap.get(backupBook.hash);
@@ -764,9 +854,16 @@ async function restoreLibraryEntries(
     const bookFileEntries = fileEntries.filter((e) => e.filename.startsWith(`${bookDir}/`));
 
     if (existingBook) {
-      // Update: override book file and cover, merge config
+      // Update: override book file and cover, merge config. A cover changed here
+      // since the backup stays.
+      const before = { ...existingBook };
+      const keepsCover = (before.coverUpdatedAt ?? 0) > (backupBook.coverUpdatedAt ?? 0);
+      const configEntry = bookFileEntries.find((e) => e.filename.endsWith('/config.json'));
       for (const entry of bookFileEntries) {
-        (entry.filename.endsWith('/config.json') ? configMerges : bulkEntries).push(entry);
+        if (entry === configEntry) configMerges.push(entry);
+        else if (!keepsCover || entry.filename !== getCoverFilename(backupBook)) {
+          bulkEntries.push(entry);
+        }
       }
 
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
@@ -775,8 +872,14 @@ async function restoreLibraryEntries(
       // Read the tombstone first: the merge clears it.
       const tombstone = backupBook.deletedAt ? null : existingBook.deletedAt;
       Object.assign(existingBook, mergeBookMetadata(existingBook, backupBook));
+      // Without its place, how far the backup had the book read says nothing
+      // about where it opens here.
+      if (!configEntry && before.progress) existingBook.progress = before.progress;
+      if (!keepsCover && backupBook.coverHash) existingBook.coverHash = backupBook.coverHash;
       if (tombstone) {
         revivedBooks.push({ book: existingBook, backup: backupBook, deletedAt: tombstone });
+      } else {
+        mergedRows.set(bookDir, { book: existingBook, before, backup: backupBook });
       }
       booksUpdated++;
     } else {
@@ -826,9 +929,23 @@ async function restoreLibraryEntries(
     } catch {
       /* use empty config if current doesn't exist */
     }
-    const backupConfig: Partial<BookConfig> = JSON.parse(new TextDecoder().decode(data));
+    let backupConfig: Partial<BookConfig>;
+    try {
+      backupConfig = JSON.parse(new TextDecoder().decode(data));
+    } catch (error) {
+      // One file cut short must not cost the reader the rest of the backup.
+      console.warn(`Skipping unreadable ${entry.filename} in the backup:`, error);
+      continue;
+    }
     const mergedConfig = mergeBookConfigs(currentConfig, backupConfig);
     mergedConfigs.push({ filename: entry.filename, json: JSON.stringify(mergedConfig) });
+    // The shelf says what the book opens at.
+    const hash = getBookDirOfPath(entry.filename)!;
+    const row = currentBooksMap.get(hash);
+    if (row && mergedConfig.progress) row.progress = mergedConfig.progress;
+    if (configChanged(currentConfig as BookConfig, mergedConfig as BookConfig)) {
+      changedConfigs.add(hash);
+    }
   }
 
   await extractEntries(appService, bulkEntries, source, (current, _bulkTotal, name) => {
@@ -856,6 +973,14 @@ async function restoreLibraryEntries(
   // Make revived books out-rank the cloud's deletion tombstone in the
   // next sync, without disturbing the library's "Updated" sort order.
   reviveRestoredBooks(revivedBooks);
+
+  const changedRows = [...mergedRows.values()]
+    .filter(({ book, before }) => changedConfigs.has(book.hash) || rowChanged(before, book))
+    .map((row) => ({ ...row, readAt: row.backup.updatedAt }));
+  const dates = changedRowDates(changedRows, Date.now());
+  changedRows.forEach(({ book }, i) => {
+    book.updatedAt = dates[i]!;
+  });
 
   // Save merged library
   await appService.saveLibraryBooks(currentBooks);
