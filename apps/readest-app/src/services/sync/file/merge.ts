@@ -5,6 +5,7 @@ import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
 import { isRemoteReviewNewer } from '@/services/klib/bookReview';
+import { lacksAudioBookmarks, withAudioBookmarksOf } from '@/services/klib/audioBookmarks';
 import { RemoteBookConfig } from './wire';
 
 /**
@@ -189,6 +190,8 @@ export const mergeBookMetadata = (local: Book, remote: Book): Book => {
   }
   // KLib Reader: the reader's review merges on its own clock, like readingStatus.
   if (isRemoteReviewNewer(local, remote)) merged.klibReview = remote.klibReview;
+  // KLib Reader: an audiobook's bookmarks come from both, whichever row is newer.
+  if (lacksAudioBookmarks(local, remote)) merged.klibAudio = withAudioBookmarksOf(local, remote);
   // The metadata group (title, author, tags, metadata) additionally merges on
   // its own metadataUpdatedAt clock — the client-side mirror of the native
   // server merge (issue #5438, same shape as the readingStatus clause above).
@@ -283,8 +286,10 @@ export const isRemoteBookClockNewer = (local: Book, remote: Book): boolean =>
 export const isRemoteBookRowNewer = (local: Book, remote: Book): boolean =>
   isRemoteBookClockNewer(local, remote) ||
   (remote.groupUpdatedAt ?? 0) > (local.groupUpdatedAt ?? 0) ||
-  // KLib Reader: a review edit, like a group edit, moves no bytes.
-  isRemoteReviewNewer(local, remote);
+  // KLib Reader: a review edit, like a group edit, moves no bytes. Nor does a
+  // bookmark in an audiobook.
+  isRemoteReviewNewer(local, remote) ||
+  lacksAudioBookmarks(local, remote);
 
 export const shouldApplyRemoteBookMetadata = (local: Book, remote: Book): boolean =>
   !remote.deletedAt && !local.deletedAt && isRemoteBookRowNewer(local, remote);
@@ -376,6 +381,7 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
   // Never delete a blob the remote has, whichever side won the clock.
   const metadata = meta.metadata ?? local.metadata ?? remote.metadata;
   const originalFilename = local.originalFilename || remote.originalFilename;
+  const klibAudio = withAudioBookmarksOf(local, remote);
   // A newer remote cover edit is never published over either (#8757): the push
   // loop leaves that cover.png alone, so the row must keep naming it.
   const remoteCoverNewer = isRemoteCoverNewer(local, remote);
@@ -386,6 +392,7 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
     !remoteMetaNewer &&
     !remoteCoverNewer &&
     metadata === local.metadata &&
+    klibAudio === local.klibAudio &&
     originalFilename === local.originalFilename
   ) {
     return local;
@@ -406,6 +413,7 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
       ? { coverHash: remote.coverHash, coverUpdatedAt: remote.coverUpdatedAt }
       : {}),
     metadata,
+    ...(klibAudio ? { klibAudio } : {}),
     ...(originalFilename ? { originalFilename } : {}),
   };
 };

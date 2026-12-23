@@ -5,6 +5,9 @@ use std::sync::{Arc, Mutex};
 use tauri::State;
 
 const DISCORD_APP_ID: &str = "1462683110612144348";
+/// KLib Reader's icon, shown when a book has no public cover. Discord's own
+/// "book_icon" picture belongs to Readest's Discord app.
+const DEFAULT_PICTURE_URL: &str = "https://raw.githubusercontent.com/CodeUsBravo/klib-reader/main/apps/readest-app/public/icon-512.png";
 const MAX_TITLE_LENGTH: usize = 128;
 const MAX_AUTHOR_LENGTH: usize = 128;
 
@@ -53,7 +56,12 @@ impl DiscordRpcClient {
         if s.len() <= max_len {
             s.to_string()
         } else {
-            format!("{}...", &s[..max_len - 3])
+            // Cut between characters: an accented letter takes more than one byte.
+            let mut end = max_len - 3;
+            while !s.is_char_boundary(end) {
+                end -= 1;
+            }
+            format!("{}...", &s[..end])
         }
     }
 }
@@ -112,7 +120,7 @@ pub async fn update_book_presence(
     let large_image = cover_url
         .as_deref()
         .filter(|url| url.starts_with("https://"))
-        .unwrap_or("book_icon");
+        .unwrap_or(DEFAULT_PICTURE_URL);
     let assets_builder = activity::Assets::new()
         .large_image(large_image)
         .large_text(&truncated_title);
@@ -182,4 +190,22 @@ pub async fn update_book_presence(_presence: BookPresenceData) -> Result<(), Str
 #[tauri::command]
 pub async fn clear_book_presence() -> Result<(), String> {
     Ok(()) // No-op on non-desktop platforms
+}
+
+#[cfg(all(
+    test,
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+))]
+mod tests {
+    use super::{DiscordRpcClient, MAX_TITLE_LENGTH};
+
+    #[test]
+    fn cuts_a_long_accented_title_between_characters() {
+        // The cut falls inside a two-byte letter for one of the two titles.
+        for title in ["ã".repeat(100), format!("a{}", "ã".repeat(100))] {
+            let cut = DiscordRpcClient::truncate_string(&title, MAX_TITLE_LENGTH);
+            assert!(cut.len() <= MAX_TITLE_LENGTH && cut.ends_with("ã..."));
+        }
+        assert_eq!(DiscordRpcClient::truncate_string("Emma", 128), "Emma");
+    }
 }

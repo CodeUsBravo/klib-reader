@@ -15,7 +15,8 @@ vi.mock('@/libs/document', async () => {
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }));
 
 import * as BookSvc from '@/services/bookService';
-import type { FileSystem } from '@/types/system';
+import { klibDuplicatesReader } from '@/app/library/utils/klibDuplicatesReader';
+import type { AppService, FileSystem } from '@/types/system';
 import {
   findKLibDuplicates,
   planKLibRemoval,
@@ -90,9 +91,17 @@ describe('KLib duplicates: two versions of a book', () => {
   const ownFiles = () =>
     [...own].flatMap(([path, content]) => (path.endsWith('.epub') ? [content] : [])).sort();
   const reader: KLibDuplicatesReader = {
-    openFile: (path, isOwn) => fileSystem.openFile(path, isOwn ? 'Books' : 'None'),
-    openBook: async (book) => (await BookSvc.loadBookContent(fileSystem, book)).file,
-    getBookFileSize: (book) => BookSvc.getBookFileSize(fileSystem, book),
+    ...klibDuplicatesReader({
+      osPlatform: 'linux',
+      openFile: (path: string, base: string) => fileSystem.openFile(path, base as 'Books'),
+      loadBookContent: (book: Book) => BookSvc.loadBookContent(fileSystem, book),
+      getBookFileSize: (book: Book) => BookSvc.getBookFileSize(fileSystem, book),
+      resolveFilePath: async () => OWN_FOLDER,
+      readDirectory: async (path: string) =>
+        [...own.keys()]
+          .filter((file) => `${OWN_FOLDER}/${file}`.startsWith(`${path}/`))
+          .map((file) => ({ path: `${OWN_FOLDER}/${file}`.slice(path.length + 1), size: 1 })),
+    } as unknown as AppService),
     loadNotes: async () => [],
   };
   /** Finds the copies and removes the ones picked. */
@@ -234,6 +243,112 @@ describe('KLib duplicates: two versions of a book', () => {
     expect(ownFiles()).toEqual([]);
     expect(await reader.openBook(live()).then((file) => file.text())).toBe('the older version');
     expectReadingKept();
+  });
+
+  describe('a book KLib copied, and later read from its folder', () => {
+    beforeEach(async () => {
+      await importFile(OLD, false);
+      await importFile(OLD, true);
+      readTheBook();
+    });
+
+    it('lists the copy KLib made, as the file it opens', async () => {
+      expect(live().filePath).toBe(OLD);
+      expect(await listed()).toEqual([
+        [
+          [OLD, 'read'],
+          ['own', 'identical'],
+        ],
+      ]);
+      const [group] = await findKLibDuplicates(library, reader);
+      expect(group!.copies.map(({ opened }) => opened)).toEqual([false, true]);
+      expect(group!.copies[1]!.path).toMatch(new RegExp(`^${live().hash}/.+\\.epub$`));
+    });
+
+    it('deletes that copy, and reads the file in the folder', async () => {
+      expect(await remove((copy) => copy.own)).toEqual({ removed: 1, failed: 0 });
+      expect(ownFiles()).toEqual([]);
+      expect(live().filePath).toBe(OLD);
+      expect(await reader.openBook(live()).then((file) => file.text())).toBe('the older version');
+      expectReadingKept();
+      expect(await listed()).toEqual([]);
+    });
+
+    it('keeps that copy, and deletes the file in the folder', async () => {
+      const { hash } = live();
+      expect(await remove((copy) => !copy.own)).toEqual({ removed: 1, failed: 0 });
+      expect(deviceFiles()).toEqual([NEW]);
+      expect(live()).toMatchObject({ hash, filePath: undefined, altFilePaths: undefined });
+      expect(await reader.openBook(live()).then((file) => file.text())).toBe('the older version');
+      expectReadingKept();
+      expect(await listed()).toEqual([]);
+    });
+
+    it('deletes it with the file in the folder when another folder has the same file', async () => {
+      device.files.set('/c/old.epub', 'the older version');
+      live().altFilePaths = ['/c/old.epub'];
+      expect(await remove((copy) => copy.path !== '/c/old.epub')).toEqual({
+        removed: 2,
+        failed: 0,
+      });
+      expect(live()).toMatchObject({ filePath: '/c/old.epub', altFilePaths: undefined });
+      expect(ownFiles()).toEqual([]);
+      expect(deviceFiles()).toEqual([NEW, '/c/old.epub']);
+      expectReadingKept();
+    });
+
+    it('deletes it with the file in the folder when a newer version is kept', async () => {
+      await importFile(NEW, true);
+      readTheBook();
+      expect(await listed()).toEqual([
+        [
+          [NEW, 'read'],
+          [OLD, 'version'],
+          ['own', 'version'],
+        ],
+      ]);
+      expect(await remove((copy) => copy.extra)).toEqual({ removed: 2, failed: 0 });
+      expect(live()).toMatchObject({ filePath: NEW, altFilePaths: undefined });
+      expect(live().klibKeptCopies).toBeUndefined();
+      expect(ownFiles()).toEqual([]);
+      expect(deviceFiles()).toEqual([NEW]);
+      expectReadingKept();
+    });
+
+    it('deletes both when an older version in a folder is kept', async () => {
+      live().altFilePaths = [NEW];
+      expect(await remove((copy) => copy.path !== NEW)).toEqual({ removed: 2, failed: 0 });
+      expect(live()).toMatchObject({ filePath: NEW, altFilePaths: undefined });
+      expect(live().klibKeptCopies).toBeUndefined();
+      expect(ownFiles()).toEqual([]);
+      expect(deviceFiles()).toEqual([NEW]);
+      expectReadingKept();
+    });
+
+    it('deletes neither when their bytes differ after all', async () => {
+      const [group] = await findKLibDuplicates(library, reader);
+      own.set(group!.copies[1]!.path!, 'the older versioM');
+      for (const pick of [(copy: KLibCopy) => copy.own, (copy: KLibCopy) => !copy.own]) {
+        const ticked = new Set(group!.copies.filter(pick).map(({ id }) => id));
+        const result = await removeKLibCopies(planKLibRemoval([group!], ticked), false, {
+          ops: device,
+          reader,
+          getLibrary: () => library,
+          updateBooks: async () => {},
+          removeBooks: async () => {},
+          readBookFrom: async () => {},
+          deleteOwnFile: (path) => fileSystem.removeFile(path, 'Books'),
+        });
+        expect(result).toEqual({ removed: 0, failed: 1 });
+      }
+      expect(ownFiles()).toHaveLength(1);
+      expect(deviceFiles()).toEqual([NEW, OLD]);
+    });
+
+    it('lists nothing when the file in the folder is gone: one copy is left', async () => {
+      device.files.delete(OLD);
+      expect(await listed()).toEqual([]);
+    });
   });
 
   it("never deletes the kept file by another name, when a folder is KLib's own", async () => {

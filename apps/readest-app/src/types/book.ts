@@ -243,6 +243,8 @@ export interface KLibAudioBookmark {
   /** The chapter it is in, when marked. */
   chapter?: string;
   createdAt: number;
+  /** Deleted, and kept so that the other devices delete it too. */
+  deletedAt?: number;
 }
 
 export interface KLibBookReview {
@@ -822,6 +824,12 @@ export interface BookConfig {
   progress?: [number, number]; // [current pagenum, total pagenum], 1-based page number
   location?: string; // CFI of the current location
   xpointer?: string; // XPointer of the current location (for Koreader interoperability)
+  /**
+   * KLib Reader: when ReadEra was last read at the place an import took from it
+   * (services/klib/readEraLibrary.ts), so that place is taken only once.
+   * Device-local: neither sync carries it.
+   */
+  klibReadEraReadAt?: number;
   booknotes?: BookNote[];
   rsvpPosition?: { cfi: string; wordText: string };
   searchConfig?: Partial<BookSearchConfig>;

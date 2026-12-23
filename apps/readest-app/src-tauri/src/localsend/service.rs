@@ -614,7 +614,7 @@ fn staging_dir<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
     app.path()
         .app_data_dir()
         .map(|d| d.join("localsend").join("inbox"))
-        .unwrap_or_else(|_| std::env::temp_dir().join("readest-localsend-inbox"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("klib-localsend-inbox"))
 }
 
 /// "name.epub" -> "name (2).epub" until unused, like the upstream CLI.

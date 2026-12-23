@@ -1,9 +1,10 @@
 import { READEST_WEB_BASE_URL } from '@/services/constants';
 import { KLIB_LINK_SCHEME, KLIB_WEB_URL } from '@/klib';
 
-// KLib Reader opens its own klibreader:// links and Readest's readest:// ones (which
-// Android widgets and Android Auto still send to KLib only).
-const APP_PROTOCOLS = new Set(['readest:', `${KLIB_LINK_SCHEME}:`]);
+// KLib Reader makes klibreader:// links only. It still opens readest:// ones, which
+// widgets placed by builds 8 and older hold until Android redraws them, and which
+// notes exported by early builds contain.
+export const APP_PROTOCOLS = new Set(['readest:', `${KLIB_LINK_SCHEME}:`]);
 const webHosts = (): Set<string> => {
   const hosts = new Set(['web.readest.com']);
   try {

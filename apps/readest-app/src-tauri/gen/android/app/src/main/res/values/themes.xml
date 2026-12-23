@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
   <!-- Base application theme. -->
-  <style name="Theme.readest" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+  <style name="Theme.KLibReader" parent="Theme.MaterialComponents.DayNight.NoActionBar">
     <!-- Customize your theme here. -->
     <item name="android:windowBackground">@drawable/splash_background</item>
     <item name="android:statusBarColor">@android:color/transparent</item>
@@ -14,7 +14,7 @@
 
   <!-- E-ink devices (#7346): a plain white window behind the WebView, which is
        also white there, so launching doesn't flip the panel dark to white. -->
-  <style name="Theme.readest.Eink" parent="Theme.readest">
+  <style name="Theme.KLibReader.Eink" parent="Theme.KLibReader">
     <item name="android:windowBackground">@android:color/white</item>
   </style>
 </resources>

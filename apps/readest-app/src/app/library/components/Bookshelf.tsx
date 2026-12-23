@@ -885,7 +885,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       envConfig,
       books.map((book) => withKLibList(book, list, add)),
     );
-    const listName = list === 'toRead' ? _('To read') : _('Favorites');
+    const listName = list === 'toRead' ? _('To read') : _('Favorites', { context: 'books' });
     eventDispatcher.dispatch('toast', {
       type: 'info',
       message: add

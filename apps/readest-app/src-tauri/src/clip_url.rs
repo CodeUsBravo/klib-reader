@@ -534,7 +534,7 @@ pub async fn clip_url<R: tauri::Runtime>(
     let init_script = format!(
         r#"
         (function() {{
-          console.log('[readest-clip] init script running');
+          console.log('[klib-clip] init script running');
           var PORT = {port};
           var TOKEN = {token_json};
           var CAPTURING_STATUS = {capturing_status_json};
@@ -550,7 +550,7 @@ pub async fn clip_url<R: tauri::Runtime>(
               var root = document.documentElement.cloneNode(true);
               root.setAttribute('data-readest-url', location.href);
               var html = root.outerHTML;
-              console.log('[readest-clip] capturing reason=' + reason +
+              console.log('[klib-clip] capturing reason=' + reason +
                 ' bytes=' + html.length);
               // Transfer the HTML through the navigation URL itself —
               // top-level navigation isn't governed by CSP `connect-src`
@@ -574,7 +574,7 @@ pub async fn clip_url<R: tauri::Runtime>(
               var sep = TARGET.indexOf('?') >= 0 ? '&' : '?';
               window.location.assign(TARGET + sep + 'd=' + b64);
             }} catch (e) {{
-              console.warn('[readest-clip] navigate threw:', e && e.message);
+              console.warn('[klib-clip] navigate threw:', e && e.message);
             }}
           }}
           // Capture after the load event + a generous settle so JS

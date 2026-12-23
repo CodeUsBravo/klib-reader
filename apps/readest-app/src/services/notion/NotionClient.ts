@@ -523,7 +523,7 @@ export class NotionClient {
   private async proxyHeaders(body?: string): Promise<Record<string, string>> {
     const readestToken = await getAccessToken();
     if (!readestToken) {
-      throw new Error('Notion sync requires signing in to Readest on the web');
+      throw new Error('Notion sync requires signing in to KLib Reader on the web');
     }
     return {
       Authorization: `Bearer ${readestToken}`,
