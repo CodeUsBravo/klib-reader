@@ -138,7 +138,9 @@ keeps the older copies of a book". Runs
 [51386556766](https://github.com/CodeUsBravo/klib-reader/actions/runs/51386556766)
 (Android) and
 [51386525472](https://github.com/CodeUsBravo/klib-reader/actions/runs/51386525472)
-(desktop): started 15:50, result to follow.
+(desktop): both built without errors (Android 15:50 to 16:08, desktop 15:50 to
+16:15). Downloads: `klib-android-0.12.26-8` (APK) and `klib-desktop-0.12.26-4`
+(Windows setup, .deb, .rpm, AppImage).
 
 ### Added
 
@@ -258,8 +260,11 @@ Windows app). "Before" is commit `f94b88c`, run the same day.
   simulated Google Drive, with an updated phone and a PC on the old build, and in
   the app against a test server. It has not yet run against the real Google Drive.
 - The Windows/Linux program compiles on Linux and its own tests for the changed
-  parts pass (50 of 50). The Android code and the Windows-only code are compiled
-  for the first time in the next build.
+  parts pass (50 of 50). The Android code and the Windows-only code were compiled
+  for the first time in these builds, without errors.
+- Build logs read: Android has the same compiler warnings as build 7, the desktop
+  log only the notices known from earlier builds. Nothing new in either. The
+  Windows program and the Linux package carry the KLib Reader name.
 - Not tried yet: deleting real files with Find Duplicates on a phone or in the
   Windows app, and the speed work on a phone, in the Windows app or with a real
   library of 10,000 books.
