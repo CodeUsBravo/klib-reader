@@ -25,14 +25,14 @@ Android · Windows · Linux · Web (run it yourself)
 
 KLib Reader is made for people who keep their books as files in their own folders. It reads them where they are, keeps books and audiobooks in separate libraries, and can bring your reading positions, quotes and notes over from ReadEra.
 
-It is a modified version of [Readest][readest] and keeps most of Readest's reading features. KLib Reader is a separate project: it isn't made or supported by the Readest team, and it doesn't use Readest's servers.
+KLib Reader is based on [Readest][readest], but it is a separate project. The Readest team doesn't make or support it, and it doesn't use their servers. See [Credits and license](#credits-and-license).
 
 > [!NOTE]
 > The builds so far are test builds, marked "Pre-release". The first full release will be 1.0.0. The [change record](./KLIB_CHANGELOG.md) lists what was tested in each build and what is still open.
 
 ## Features
 
-### What KLib adds
+### KLib's own features
 
 | Feature | What it does |
 | --- | --- |
@@ -52,7 +52,7 @@ It is a modified version of [Readest][readest] and keeps most of Readest's readi
 | **Translate in Another App** | Sends the selected text to Google Translate or another translation app. Android only. |
 | **OpenDyslexic** | The OpenDyslexic font is built in. |
 
-### What comes from Readest
+### More reading features
 
 | Feature | What it does |
 | --- | --- |
@@ -183,7 +183,7 @@ You can also build in your own fork, with nothing to install. Open **Actions** a
 
 ### Where KLib's code is
 
-KLib keeps its own code apart where it can, so that updates from Readest are easy to merge. Folder and package names inside the repository still say `readest` for the same reason.
+KLib keeps its own code apart where it can, so that updates from the original project are easy to merge. Folder and package names inside the repository still say `readest` for the same reason.
 
 | Path | What it holds |
 | --- | --- |
@@ -191,7 +191,7 @@ KLib keeps its own code apart where it can, so that updates from Readest are eas
 | [`apps/readest-app/src/services/klib`](./apps/readest-app/src/services/klib) | Import, audiobooks, archives, PDF tools, duplicates, ReadEra |
 | [`apps/readest-app/src/components/klib`](./apps/readest-app/src/components/klib) | KLib's own screens |
 | [`apps/readest-app/src/__tests__/klib`](./apps/readest-app/src/__tests__/klib) | Tests for the above |
-| [`apps/readest-app/docs`](./apps/readest-app/docs) | Readest's developer documentation, which still applies to most of the code |
+| [`apps/readest-app/docs`](./apps/readest-app/docs) | Developer documentation from the original project, which still applies to most of the code |
 
 Before you commit, run the type check, the linter and the tests:
 
@@ -210,13 +210,13 @@ KLib shows its window with Microsoft Edge WebView2, which may be missing or dama
 
 The Linux app needs XWayland. Run `printenv DISPLAY` in a terminal. If it prints nothing, XWayland isn't running. On Niri, install `xwayland-satellite` 0.7 or later and restart the session ([Niri's instructions][niri-xwayland]).
 
-### How do I use a feature that comes from Readest?
+### Where can I read more about a feature?
 
-[Readest's guides][readest-docs] explain the reading features that both apps share. The parts about accounts, plans and Readest Cloud don't apply to KLib.
+KLib has no guides of its own yet. [Readest's guides][readest-docs] explain the reading features that both apps share. The parts about accounts, plans and Readest Cloud don't apply to KLib.
 
 ## Credits and license
 
-KLib Reader is a modified version of [Readest][readest], © Bilingify LLC, which is itself a modern rewrite of [Foliate][foliate]. KLib's changes began on 1 December 2026, and it last took in Readest's updates on 18 December 2026. Most of what makes the reader good is the work of the [Readest contributors][readest-contributors].
+KLib Reader is a modified version of [Readest][readest], © Bilingify LLC, which is itself a modern rewrite of [Foliate][foliate]. KLib's changes began on 1 December 2026, and it last took in Readest's updates on 18 December 2026. Most of the reading features, and much of what makes the reader good, are the work of the [Readest contributors][readest-contributors].
 
 KLib Reader is free software. You can redistribute it and change it under the terms of the [GNU Affero General Public License](https://www.gnu.org/licenses/agpl-3.0.html), version 3 or (at your option) any later version. See [LICENSE](./LICENSE). It comes without any warranty.
 
