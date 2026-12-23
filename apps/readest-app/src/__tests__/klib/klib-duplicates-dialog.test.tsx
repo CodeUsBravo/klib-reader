@@ -7,16 +7,25 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { memoryFs, type MemoryFs } from './klibMemoryFs';
 
+const OWN_FOLDER = '/data/klib/Books';
 let fs: MemoryFs;
 const appService = {
   osPlatform: 'windows',
   saveLibraryBooks: vi.fn(async () => {}),
-  openFile: async (path: string) => {
-    const content = fs.files.get(path);
+  isDesktopApp: true,
+  openFile: async (path: string, base: string) => {
+    const content = fs.files.get(base === 'Books' ? `${OWN_FOLDER}/${path}` : path);
     if (content === undefined) throw new Error(`No ${path}`);
     return new File([content], path);
   },
-  getBookFileSize: async (book: Book) => fs.files.get(book.filePath ?? '')?.length ?? null,
+  loadBookContent: async (book: Book) => ({
+    book,
+    file: await appService.openFile(`${book.hash}/book.epub`, 'Books'),
+  }),
+  getBookFileSize: async (book: Book) =>
+    fs.files.get(book.filePath ?? `${OWN_FOLDER}/${book.hash}/book.epub`)?.length ?? null,
+  resolveFilePath: async () => OWN_FOLDER,
+  deleteFile: vi.fn(async (path: string) => fs.remove(`${OWN_FOLDER}/${path}`, false)),
   loadBookConfig: async () => ({ booknotes: [] }),
 };
 const envConfig = { getAppService: async () => appService };
@@ -123,6 +132,57 @@ describe('KLib Find Duplicates window', () => {
     expect(screen.getAllByRole('region')).toHaveLength(1);
     press(/^Same Title and Author/);
     expect(screen.getByRole('region').getAttribute('aria-label')).toBe('Dune Messiah');
+  });
+
+  it('shows the whole name and folder of each copy, however long', async () => {
+    const folder = '/storage/emulated/0/Books/Science Fiction and Fantasy/Herbert, Frank/Dune Saga';
+    const paths = [`${folder}/Dune - Frank Herbert.epub`, `/b/Dune - Frank Herbert.epub`];
+    fs = memoryFs(paths);
+    useLibraryStore
+      .getState()
+      .setLibrary([book('dune', 'Dune', paths[0]!, { altFilePaths: [paths[1]!] })]);
+    await open();
+    const boxes = screen.getAllByRole('checkbox', { name: 'Remove Dune - Frank Herbert.epub' });
+    const places = boxes.map((b) => document.getElementById(b.getAttribute('aria-describedby')!)!);
+    expect(places.map((place) => place.textContent)).toEqual([folder, '/b']);
+    for (const place of places) expect(place.className).not.toMatch(/truncate|line-clamp/);
+    expect(screen.getAllByText('Dune - Frank Herbert.epub')[0]!.className).not.toContain(
+      'truncate',
+    );
+  });
+
+  it("says which copies are KLib's own and where, and deletes the older one when ticked", async () => {
+    fs = memoryFs([`${OWN_FOLDER}/new/book.epub`, `${OWN_FOLDER}/old/Dune.epub`]);
+    const kept = { filePath: undefined, klibKeptCopies: ['old/Dune.epub'] };
+    useLibraryStore.getState().setLibrary([book('new', 'Dune', '', kept)]);
+    await open();
+    const placeOf = (name: string) =>
+      document.getElementById(box(name).getAttribute('aria-describedby')!)!.textContent;
+    expect(placeOf('Dune')).toBe(`KLib's own copy${OWN_FOLDER}/new`);
+    expect(placeOf('Dune.epub')).toBe(`KLib's own copy${OWN_FOLDER}/old`);
+    fireEvent.click(box('Dune.epub'));
+    press('Remove…');
+    // It leaves no file in the reader's folders to ask about.
+    expect(screen.queryByRole('checkbox', { name: /^Also delete the files/ })).toBeNull();
+    press('Remove');
+    await waitFor(() => expect(screen.queryByText(/^No duplicates/)).not.toBeNull());
+    expect([...fs.files.keys()]).toEqual([`${OWN_FOLDER}/new/book.epub`]);
+    expect(useLibraryStore.getState().library[0]!.klibKeptCopies).toBeUndefined();
+  });
+
+  it('opens on the books an import just brought a second file of', async () => {
+    useKLibDuplicates.getState().addNew(['/b/messiah.pdf']);
+    await open();
+    const chip = screen.getByRole('button', { name: /^Just Added/ });
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('region').getAttribute('aria-label')).toBe('Dune Messiah');
+    press('Tick Extra Copies');
+    expect(box('messiah.pdf').checked).toBe(true);
+    press(/^All/);
+    expect(screen.getAllByRole('region')).toHaveLength(2);
+    act(() => useKLibDuplicates.getState().close());
+    await act(async () => useKLibDuplicates.getState().open());
+    expect(screen.queryByRole('button', { name: /^Just Added/ })).toBeNull();
   });
 
   it('never lets the last copy of a book be ticked', async () => {

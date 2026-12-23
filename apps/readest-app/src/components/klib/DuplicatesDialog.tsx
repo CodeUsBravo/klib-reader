@@ -5,9 +5,11 @@
  * holds more than once, extra files of one book and books with the same title
  * and author, so the reader can tick the copies to remove
  * (services/klib/duplicates.ts). Nothing is ticked to begin with, one copy of
- * each book always stays, and nothing is removed before a last question.
+ * each book always stays, and nothing is removed before a last question. After
+ * an import that brought a second file of a book, it opens on those books
+ * (app/library/utils/klibNewCopies.ts).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { PiCheckCircle } from 'react-icons/pi';
 import { Virtuoso } from 'react-virtuoso';
@@ -34,6 +36,8 @@ import {
 import {
   extraKLibCopies,
   findKLibDuplicates,
+  klibCopyKey,
+  klibOwnFolderOf,
   matchesKLibFilter,
   planKLibRemoval,
   removeKLibCopies,
@@ -45,8 +49,11 @@ import {
 export interface DuplicatesDialogProps {
   /** Takes books out of the library (their notes are kept). */
   onRemoveBooks: (books: Book[]) => Promise<void>;
-  /** Makes the library read a book from this file (another version of it). */
-  onUseFile: (path: string) => Promise<void>;
+  /**
+   * Makes the library read a book from this file (another version of it); `own`
+   * for one in KLib's own Books folder.
+   */
+  onUseFile: (path: string, own: boolean) => Promise<void>;
   /** Gets a folder ready to change (Android: All Files Access). */
   prepareFolder?: (path: string) => Promise<boolean>;
   /** The file system; the app's by default. */
@@ -54,6 +61,20 @@ export interface DuplicatesDialogProps {
 }
 
 type Progress = { done: number; total: number };
+/** `new`: the books an import just brought a second file of. */
+type Filter = 'new' | KLibDuplicateFilter;
+
+/**
+ * A file's name or folder in full, for telling copies apart: on a narrow window
+ * it goes on to the next line, after a slash where it can.
+ */
+const FullPath: React.FC<{ path: string }> = ({ path }) =>
+  (path.match(/[^\\/]+[\\/]*|[\\/]+/g) ?? []).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
 
 export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
   onRemoveBooks,
@@ -63,17 +84,20 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { isOpen, close } = useKLibDuplicates();
+  const { isOpen, justAdded, close } = useKLibDuplicates();
   const { safeAreaInsets } = useThemeStore();
   const [groups, setGroups] = useState<KLibDuplicateGroup[] | null>(null);
-  const [filter, setFilter] = useState<KLibDuplicateFilter>('all');
+  const [filter, setFilter] = useState<Filter>('all');
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<Progress | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [removing, setRemoving] = useState(false);
+  /** Where KLib keeps its own copies. */
+  const [ownFolder, setOwnFolder] = useState('');
   const lastProgressAt = useRef(0);
   const scanRef = useRef<AbortController | null>(null);
+  const placeId = useId();
 
   // Android's shared storage ignores case, as Windows and macOS do.
   const ignoreCase = appService?.osPlatform !== 'linux';
@@ -85,16 +109,22 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     setProgress({ done, total });
   };
 
+  const openFile = (path: string, own?: boolean) =>
+    appService!.openFile(path, own ? 'Books' : 'None');
+  const openBook = async (book: Book) => (await appService!.loadBookContent(book)).file;
+
   const scan = async () => {
     if (!appService) return;
     scanRef.current?.abort();
     const controller = new AbortController();
     scanRef.current = controller;
+    setOwnFolder(await appService.resolveFilePath('', 'Books').catch(() => ''));
     const { settings } = useSettingsStore.getState();
     const found = await findKLibDuplicates(
       useLibraryStore.getState().library,
       {
-        openFile: (path) => appService.openFile(path, 'None'),
+        openFile,
+        openBook,
         getBookFileSize: (book) => appService.getBookFileSize(book),
         loadNotes: async (book) => (await appService.loadBookConfig(book, settings)).booknotes,
       },
@@ -116,28 +146,33 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     if (!isOpen) return;
     setGroups(null);
     setProgress(null);
-    setFilter('all');
+    setFilter(justAdded.length > 0 ? 'new' : 'all');
     setConfirming(false);
     void scan();
     return () => scanRef.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, appService]);
 
-  const counts = useMemo(() => {
-    const count = (value: KLibDuplicateFilter) =>
-      (groups ?? []).filter((group) => matchesKLibFilter(group, value)).length;
-    return { all: count('all'), identical: count('identical'), title: count('title') };
-  }, [groups]);
-  const shown = useMemo(
-    () => (groups ?? []).filter((group) => matchesKLibFilter(group, filter)),
-    [groups, filter],
-  );
+  const byFilter = useMemo(() => {
+    const added = new Set(justAdded);
+    const under = (value: KLibDuplicateFilter) =>
+      (groups ?? []).filter((group) => matchesKLibFilter(group, value));
+    return {
+      new: (groups ?? []).filter(({ copies }) =>
+        copies.some((copy) => added.has(klibCopyKey(copy, ignoreCase))),
+      ),
+      all: under('all'),
+      identical: under('identical'),
+      title: under('title'),
+    };
+  }, [groups, justAdded, ignoreCase]);
+  const shown = byFilter[filter];
 
   // Only what this list shows is removed; ticks under another filter wait there.
   const tickedCopies = shown.flatMap((group) => group.copies.filter((copy) => ticked.has(copy.id)));
   const plan = useMemo(() => planKLibRemoval(shown, ticked), [shown, ticked]);
   const extraFiles = plan.staying.reduce((sum, { copies }) => sum + copies.length, 0);
-  const canDeleteFiles = plan.leaving.some(({ copies }) => copies.some((copy) => copy.path));
+  const canDeleteFiles = plan.leaving.some(({ copies }) => copies.some((copy) => !copy.own));
   const locale = getLocale();
 
   const tick = (ids: string[], on: boolean) =>
@@ -155,7 +190,7 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
       shown.flatMap((group) => group.copies.map((copy) => copy.id)),
       false,
     );
-    tick(extraKLibCopies(shown, filter), true);
+    tick(extraKLibCopies(shown, filter === 'new' ? 'all' : filter), true);
   };
 
   const remove = async () => {
@@ -164,13 +199,15 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     try {
       const { removed, failed } = await removeKLibCopies(plan, deleteFiles, {
         ops: ops ?? tauriFsOps(),
-        reader: { openFile: (path) => appService!.openFile(path, 'None') },
+        reader: { openFile, openBook },
         ignoreCase,
         prepareFolder,
         getLibrary: () => useLibraryStore.getState().library,
         updateBooks: (books) => useLibraryStore.getState().updateBooks(envConfig, books),
         removeBooks: onRemoveBooks,
         readBookFrom: onUseFile,
+        deleteOwnFile: (path) => appService!.deleteFile(path, 'Books'),
+        ownFolder,
         onProgress: showProgress,
       });
       eventDispatcher.dispatch(
@@ -209,11 +246,25 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     const isLast =
       !isTicked && group.copies.every((other) => other.id === copy.id || ticked.has(other.id));
     const [page, pages] = book.progress ?? [0, 0];
+    // A picker's link or a web address says nothing of where the file is.
+    const isOwn = copy.own && copy.size !== null && (copy.extra || !book.filePath);
+    const folder = !copy.own
+      ? klibParentPath(copy.path!)
+      : isOwn && ownFolder && appService?.isDesktopApp
+        ? `${ownFolder}/${klibOwnFolderOf(copy)}`
+        : null;
+    const hasPlace = isOwn || !!folder;
     const name = copy.path && book.format !== 'AUDIO' ? klibBaseName(copy.path) : book.title;
     const details = [
       klibBookFormatLabel(book),
       copy.size === null ? _('Not on this device') : formatBytes(copy.size, locale),
-      copy.identical ? _('Identical file') : copy.extra ? _('Another version') : null,
+      copy.identical
+        ? _('Identical file')
+        : copy.extra
+          ? _('Another version')
+          : group.copies.some((other) => other.extra && other.book === book)
+            ? _('The file KLib opens')
+            : null,
       copy.notes && !copy.extra ? _('{{count}} notes', { count: copy.notes }) : null,
       copy.extra
         ? null
@@ -235,6 +286,7 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
             type='checkbox'
             className='checkbox checkbox-sm shrink-0'
             aria-label={_('Remove {{name}}', { name })}
+            aria-describedby={hasPlace ? `${placeId}${copy.id}` : undefined}
             checked={isTicked}
             disabled={isLast || removing}
             title={isLast ? _('One copy always stays') : undefined}
@@ -244,9 +296,9 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
             <BookCover book={book} mode='list' />
           </span>
           <span className='flex min-w-0 flex-1 flex-col'>
-            <span className='flex items-center gap-2'>
-              <span dir='auto' className='truncate text-sm font-medium'>
-                {name}
+            <span className='flex flex-wrap items-center gap-x-2'>
+              <span dir='auto' className='wrap-anywhere text-sm font-medium'>
+                <FullPath path={name} />
               </span>
               {copy.id === group.bestId && (
                 <span className='border-base-content/30 shrink-0 rounded-full border px-2 text-xs eink:border-base-content'>
@@ -260,9 +312,17 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
               </span>
             )}
             <span className='text-neutral-content text-xs'>{details.join(' · ')}</span>
-            {copy.path && (
-              <span dir='ltr' className='text-neutral-content truncate text-start text-xs'>
-                {klibParentPath(copy.path)}
+            {hasPlace && (
+              <span
+                id={`${placeId}${copy.id}`}
+                className='text-neutral-content flex flex-col text-start text-xs'
+              >
+                {isOwn && <span dir='auto'>{_("KLib's own copy")}</span>}
+                {folder && (
+                  <span dir='ltr' className='wrap-anywhere'>
+                    <FullPath path={folder.includes('\\') ? folder.replace(/\//g, '\\') : folder} />
+                  </span>
+                )}
               </span>
             )}
           </span>
@@ -295,7 +355,8 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     );
   };
 
-  const filters: { value: KLibDuplicateFilter; label: string }[] = [
+  const filters: { value: Filter; label: string }[] = [
+    ...(justAdded.length > 0 ? [{ value: 'new' as const, label: _('Just Added') }] : []),
     { value: 'all', label: _('All') },
     { value: 'identical', label: _('Identical Files') },
     { value: 'title', label: _('Same Title and Author') },
@@ -410,17 +471,19 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
                     )}
                   >
                     <span>{label}</span>
-                    <span className='text-xs tabular-nums'>{counts[value]}</span>
+                    <span className='text-xs tabular-nums'>{byFilter[value].length}</span>
                   </button>
                 ))}
               </div>
               <div className='flex shrink-0 flex-wrap items-center justify-between gap-x-2 pb-2'>
                 <span className='text-neutral-content text-xs'>
-                  {_('Tick the copies to remove.')}
+                  {filter === 'new'
+                    ? _('These books now have more than one file. Tick the copies to remove.')
+                    : _('Tick the copies to remove.')}
                 </span>
                 <button
                   type='button'
-                  className='btn btn-ghost btn-sm font-normal'
+                  className='btn btn-ghost btn-sm ms-auto font-normal'
                   onClick={tickExtras}
                 >
                   {_('Tick Extra Copies')}

@@ -211,5 +211,7 @@
   "{{count}} book(s) skipped (not on this device)_one": "{{count}} book skipped (not on this device)",
   "{{count}} book(s) skipped (not on this device)_other": "{{count}} books skipped (not on this device)",
   "{{count}} dictionary is unsupported and disabled_one": "{{count}} dictionary is unsupported and disabled",
-  "{{count}} dictionary is unsupported and disabled_other": "{{count}} dictionaries are unsupported and disabled"
+  "{{count}} dictionary is unsupported and disabled_other": "{{count}} dictionaries are unsupported and disabled",
+  "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete._one": "{{count}} book now has more than one file. Open Find Duplicates to choose which one to delete.",
+  "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete._other": "{{count}} books now have more than one file. Open Find Duplicates to choose which one to delete."
 }

@@ -24,6 +24,14 @@ export type KLibCopyAnswer = 'copy' | 'skip' | 'cancel';
 
 const CONVERTED_RE = /\.(docx?|rtf)$/i;
 
+/**
+ * Whether a book is made from this file rather than read from it: an archive, or
+ * a Word or RTF document. The book remembers it (`altFilePaths`), but it is the
+ * reader's original, not a copy of the book.
+ */
+export const isKLibCopySource = (name: string): boolean =>
+  isKLibArchiveName(name) || CONVERTED_RE.test(name);
+
 export interface KLibImportSource {
   file?: File;
   path?: string;
