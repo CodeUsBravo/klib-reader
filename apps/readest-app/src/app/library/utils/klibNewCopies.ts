@@ -9,6 +9,7 @@ import { useKLibDuplicates } from '@/store/klibDuplicatesStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { AppService } from '@/types/system';
 import { eventDispatcher } from '@/utils/event';
+import { klibDuplicatesReader } from './klibDuplicatesReader';
 
 /**
  * Notes the files the library knows; call the result once the import is saved.
@@ -23,11 +24,7 @@ export const watchForKLibCopies = (appService: AppService) => {
     const groups = await findNewKLibCopies(
       useLibraryStore.getState().library,
       before,
-      {
-        openFile: (path, own) => appService.openFile(path, own ? 'Books' : 'None'),
-        openBook: async (book) => (await appService.loadBookContent(book)).file,
-        getBookFileSize: (book) => appService.getBookFileSize(book),
-      },
+      klibDuplicatesReader(appService),
       { ignoreCase },
     );
     if (!groups.length) return;

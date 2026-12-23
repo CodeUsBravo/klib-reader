@@ -25,6 +25,8 @@ const appService = {
   openFile: async (path: string) => new File([path], 'book.epub'),
   loadBookContent: async (book: Book) => ({ book, file: new File([book.hash], 'book.epub') }),
   getBookFileSize: async () => 10,
+  resolveFilePath: async () => 'C:\\KLib\\Books',
+  readDirectory: vi.fn(async () => [] as { path: string; size: number }[]),
 } as unknown as AppService;
 const translate = (key: string, options?: Record<string, number | string>) =>
   key.replace('{{count}}', String(options?.['count']));
@@ -61,6 +63,19 @@ describe('KLib: a second file of a book after an import', () => {
     useKLibDuplicates.getState().open();
     expect(useKLibDuplicates.getState().justAdded).toHaveLength(2);
     expect(useKLibDuplicates.getState().waiting).toEqual([]);
+  });
+
+  it('opens on a book KLib had copied, now also read from its folder', async () => {
+    const copied = makeBook('a', '', { filePath: undefined });
+    setLibrary([copied]);
+    vi.mocked(appService.readDirectory).mockResolvedValueOnce([{ path: 'Dune.epub', size: 10 }]);
+    const showNewCopies = watchForKLibCopies(appService);
+    setLibrary([first]);
+    await showNewCopies(translate, true);
+    expect(useKLibDuplicates.getState()).toMatchObject({
+      isOpen: true,
+      justAdded: ['c:/books/dune.epub', 'books:a'],
+    });
   });
 
   it('stays out of the way when nothing came in twice', async () => {

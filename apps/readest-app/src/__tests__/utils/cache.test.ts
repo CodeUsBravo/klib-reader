@@ -135,6 +135,29 @@ describe('getOrphanedBookEntries (#5837)', () => {
     expect(entries).toEqual([]);
   });
 
+  it('leaves the older files KLib keeps for the reader to choose from', async () => {
+    // Book.klibKeptCopies: their old hash has no live row, only a deleted one.
+    const readDirectory = vi
+      .fn()
+      .mockResolvedValue(makeFiles(`${DELETED}\\Dune.epub`, `${DELETED}\\articles\\x.html`));
+    const appService = makeBooksFs(readDirectory);
+    const book = { ...makeBook(LIVE), klibKeptCopies: [`${DELETED}/Dune.epub`] };
+
+    for (const includeDeleted of [false, true]) {
+      const entries = await getOrphanedBookEntries(
+        appService,
+        [book, makeBook(DELETED, 5000)],
+        includeDeleted,
+      );
+      expect(entries.map((e) => e.path)).toEqual([`${DELETED}\\articles\\x.html`]);
+    }
+    // An import kept it between the scan and the confirm.
+    const scanned: CacheEntry[] = [{ base: 'Books', path: `${DELETED}\\Dune.epub`, size: 1 }];
+    expect(withoutLiveBookEntries(scanned, [book])).toEqual([]);
+    // Once its book is gone, so is the reason to keep it.
+    expect(withoutLiveBookEntries(scanned, [{ ...book, deletedAt: 5000 }])).toEqual(scanned);
+  });
+
   it('handles Windows backslash paths', async () => {
     const readDirectory = vi
       .fn()
