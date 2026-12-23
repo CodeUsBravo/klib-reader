@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 /// Subdirectory (under the system temp dir) for the fallback browser's isolated
 /// profile.
 #[cfg(target_os = "windows")]
-const FALLBACK_PROFILE_DIR: &str = "readest-oauth-browser";
+const FALLBACK_PROFILE_DIR: &str = "klib-oauth-browser";
 
 /// Executable stems (lower-cased, no extension) of Chromium-based browsers, which
 /// all accept `--user-data-dir` to spawn an isolated cold process.

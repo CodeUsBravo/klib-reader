@@ -31,7 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::extraction::extract_cover_bytes_by_ext;
 use crate::pdf::{open_pdf, render_pdf_page};
 
-const CLASS_NAME: PCWSTR = w!("Readest_PreviewPane");
+const CLASS_NAME: PCWSTR = w!("KLibReader_PreviewPane");
 const MARGIN: i32 = 4;
 const BACKGROUND: COLORREF = COLORREF(0x00999999);
 

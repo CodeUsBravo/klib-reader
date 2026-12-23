@@ -45,9 +45,42 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
   throughout (about 340 texts).
 - The list of words you look up is called Dictionary everywhere. Buttons and
   messages still said "Vocabulary" in English, and its page did in Portuguese.
+- **No Readest links left.** Android widgets, Android Auto and the web pages that
+  open the app send klibreader:// links. Widgets already on the home screen and
+  links saved from early builds (readest://) still open.
+- **KLib's icon in the last two places that had Readest's.** The read-aloud
+  notification on Android shows the Open Book K, and so does Discord when a book
+  has no cover online.
+- The remaining names that others can see say KLib Reader: the web pages for
+  shared books and highlights, the name KLib gives websites when it fetches an
+  article, temporary folders, and the names in Android's and Windows' own lists
+  of running parts. The help link for Linux opens KLib's README.
+- The keyboard shortcuts window no longer links to Readest's guide. The window
+  lists every shortcut itself, your own changes included.
 
 ### Fixed
 
+- **ReadEra import left the reading place behind** (reported by the person). A
+  book finished in ReadEra but half read in KLib became Finished while its
+  progress and place stayed in the middle. The import now keeps whichever place
+  is further in the book, moves the percentage and the place together, and shows
+  finished books as fully read on the shelf.
+- The ReadEra import also skipped other things for a book KLib already had:
+  a title, author, description or series typed in ReadEra, a newer review,
+  notes changed since an earlier import, and further collections. "To read" is
+  taken off once a book is finished. Importing the same backup twice changes
+  nothing, and an old place is not brought back after reading on in KLib.
+- What the ReadEra import changed was not sent to Google Drive until the book was
+  opened. It now goes with the next sync.
+- **Restoring a KLib backup** could give a book the backup's row and the device's
+  place, or the other way round. Each kind of information is now joined on its
+  own, notes from both sides are kept, and the further place wins. One unreadable
+  file in a backup no longer stops the whole restore.
+- **Google Drive sync** could show one device's progress on the shelf and open the
+  book at another place. The shelf and the place now always change together, a
+  place that failed to download is tried again at the next sync, and Full Sync
+  repairs books that already differ.
+- Deleted audiobook bookmarks came back after a sync.
 - **Google Drive sync on Android could stop until the app was force-closed**
   (reported on Android build 7). Sync requests had no time limit, so one cut off
   when the app went to the background could wait forever and block every later
@@ -59,6 +92,10 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 - Portuguese menus called favorite books "Favoritas" (the word meant for voices)
   and used the singular "Série" for the list of series.
 - "Select all" in the library was cut off in languages where it is longer.
+- The read-aloud notification icon was a full-colour picture. Android only uses
+  an icon's shape there, so it showed as a white blob.
+- On Windows and Linux, showing a book in Discord could fail when it had a very long
+  title or author with accents. Found while changing the picture.
 
 ### Safety
 
@@ -78,6 +115,18 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 - The library, settings and reader were walked through in Portuguese at phone and
   PC size in the web version: no English text left on those screens. Not yet on a
   phone or in the Windows app.
+- ReadEra, backup and place in the book:
+  - 6 new sync tests that all fail on the old code; new tests for the import and the
+    restore. All 20,279 unit tests on everything then on the PC: 20,241 passed, 37 skipped, 1 (BookStatsPage) timed out in the full run and passed alone.
+  - In the web version, with the person's own ReadEra backup and test books: a book
+    at 40% in KLib became Finished with a full bar and opened at its last page. The
+    same after a KLib backup and restore into an empty profile where the book was at 40%.
+  - Not yet on a phone, in the Windows app, or between two devices on the real Drive.
+- Readest names, links and icons: every picture in the app was looked at. New tests
+  check that old and new links both open, that the Android code makes no readest://
+  link and that the notification icon has no colour. 20,197 unit tests pass, 0 fail
+  (37 skipped); the Windows and Linux code compiles. The Android code first compiles in the
+  next build, and widgets, Android Auto and the notification still need a phone.
 
 ---
 

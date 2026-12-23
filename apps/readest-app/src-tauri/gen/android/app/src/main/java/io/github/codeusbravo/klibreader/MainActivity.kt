@@ -334,7 +334,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The manifest theme's dark window background shows until the WebView exists;
         // on e-ink that dark-to-white flip is a full-panel flash (#7346).
-        if (isEinkDevice()) setTheme(R.style.Theme_readest_Eink)
+        if (isEinkDevice()) setTheme(R.style.Theme_KLibReader_Eink)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 

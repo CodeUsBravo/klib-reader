@@ -3,6 +3,7 @@ import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import { validateUserAndToken } from '@/utils/access';
 import { isBlockedHost } from '@/utils/network';
 import { publicFetch } from '@/utils/publicFetch';
+import { KLIB_SOURCE_URL } from '@/klib';
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
@@ -54,7 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       const response = await publicFetch(currentUrl, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'ReadestBot/1.0 (+https://readest.com)' },
+        headers: { 'User-Agent': `KLibReaderBot/1.0 (+${KLIB_SOURCE_URL})` },
       });
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');

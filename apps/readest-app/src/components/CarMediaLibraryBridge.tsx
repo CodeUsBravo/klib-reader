@@ -16,6 +16,7 @@ import { isAudiobook } from '@/utils/audiobook';
 import { eventDispatcher } from '@/utils/event';
 import { isMainAppWindow } from '@/utils/window';
 import { getConfigFilename } from '@/utils/book';
+import { KLIB_LINK_SCHEME } from '@/klib';
 
 // The browse tree is served by an exported MediaBrowserService, which any
 // installed app is allowed to bind. Keep the published slice deliberately
@@ -232,7 +233,7 @@ const CarMediaLibraryPublisher = () => {
         const book = useLibraryStore.getState().getBookByHash(bookHash);
         const autoplay = !book || !isAudiobook(book);
         const query = autoplay ? '?autoplay=tts' : '';
-        const url = `readest://book/${encodeURIComponent(bookHash)}${query}`;
+        const url = `${KLIB_LINK_SCHEME}://book/${encodeURIComponent(bookHash)}${query}`;
         eventDispatcher.dispatch('app-incoming-url', { urls: [url] });
       },
     )
@@ -286,7 +287,7 @@ const CarMediaLibraryPublisher = () => {
         }
       }
       if (playing) {
-        const url = `readest://book/${encodeURIComponent(bookHash)}?autoplay=tts`;
+        const url = `${KLIB_LINK_SCHEME}://book/${encodeURIComponent(bookHash)}?autoplay=tts`;
         eventDispatcher.dispatch('app-incoming-url', { urls: [url] });
       }
     };

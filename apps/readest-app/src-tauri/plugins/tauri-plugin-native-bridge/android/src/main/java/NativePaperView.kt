@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** A native GL scene in a separate window: Activity PixelCopy never sees it. */
 internal class NativePaperView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener, PaperSurface {
     override val host: View get() = this
-    private val thread = HandlerThread("ReadestPaperGL").apply { start() }
+    private val thread = HandlerThread("KLibPaperGL").apply { start() }
     private val worker = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -382,7 +382,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
                 shadowProgram = link(QUAD_VERTEX, SHADOW_FRAGMENT)
                 flipProgram = link(QUAD_VERTEX, FLIP_FRAGMENT)
             } catch (error: Exception) {
-                android.util.Log.w("ReadestPaper", "Page Flip unavailable: ${error.message}")
+                android.util.Log.w("KLibPaper", "Page Flip unavailable: ${error.message}")
             }
             GL.glUseProgram(program)
             GL.glEnable(GL.GL_DEPTH_TEST); GL.glDepthFunc(GL.GL_LEQUAL)
