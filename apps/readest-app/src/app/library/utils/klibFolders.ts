@@ -8,7 +8,7 @@
  * KLib's own library have no folder and are left out of this view.
  */
 import type { Book, BooksGroup } from '@/types/book';
-import { md5Fingerprint } from '@/utils/md5';
+import { groupFingerprint } from '@/utils/groupId';
 
 /** Same separators and no trailing slash, so paths compare as text. */
 export const normalizeFolder = (path: string): string =>
@@ -49,7 +49,7 @@ export const folderDisplayName = (folder: string): string => {
 };
 
 export const klibFolderGroupId = (folder: string): string =>
-  md5Fingerprint(`folder:${normalizeFolder(folder)}`);
+  groupFingerprint(`folder:${normalizeFolder(folder)}`);
 
 /** Library address of one folder's books. */
 export const klibFolderParams = (folder: string): string =>

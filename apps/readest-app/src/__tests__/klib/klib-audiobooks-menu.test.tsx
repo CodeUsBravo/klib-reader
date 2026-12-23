@@ -22,6 +22,10 @@ vi.mock('@/hooks/useTranslation', () => ({
 
 const { KLibSidebar } = await import('@/app/library/components/KLibMainMenu');
 
+let isWide = true;
+const matchMedia = window.matchMedia;
+window.matchMedia = (query) => ({ ...matchMedia(query), matches: isWide });
+
 const book = (hash: string, format: Book['format'], deletedAt?: number): Book =>
   ({ hash, title: hash, author: '', format, createdAt: 1, updatedAt: 1, deletedAt }) as Book;
 
@@ -64,6 +68,13 @@ describe('KLib menu: Audiobooks', () => {
     render(<KLibSidebar folderActions={folderActions} />);
     expect(entry('Audiobooks').getAttribute('aria-current')).toBe('page');
     expect(entry('Books & Documents').getAttribute('aria-current')).toBeNull();
+  });
+
+  it('leaves the sidebar out on a phone', () => {
+    isWide = false;
+    render(<KLibSidebar folderActions={folderActions} />);
+    isWide = true;
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   // The sidebar stays open beside the library on a wide screen, so what it

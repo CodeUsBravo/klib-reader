@@ -26,6 +26,32 @@ are only listed when KLib pulls them in.
 - Deleting one of two files keeps your reading place and notes with the one that
   stays.
 
+### Faster with 10,000 books in thousands of folders
+
+Measured on 10,000 made-up books in 13,050 folders at phone size with the
+processor slowed 4 times (web version in Chromium; not yet on a phone or in the
+Windows app). "Before" is commit `f94b88c`, run the same day.
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Opening the "Books" folder | 2.7 s | 1.7 to 1.8 s |
+| Opening an author's folder | 1.4 to 1.5 s | 1.1 s |
+| Importing 12 books | 15 s | 13 to 14 s |
+| Longest freeze while turning 60 pages | 1.1 s | 0.13 s |
+| First books shown in Quotes | 98 s | 2 to 3 s |
+| Deleting a folder of 941 books | over 2 min (stopped before it ended) | 20 s |
+
+- Reading saves the library less often when it is large, and always when the app
+  goes to the background. Each save used to stop the page for a second.
+- Quotes shows the books read so far while it reads the rest. Reading all 10,000
+  still takes over 100 seconds in the web version.
+- Folder rows are measured after they are drawn, the shelf is sorted again only
+  when the sort settings change, and the side menu is built only on wide screens.
+- Not faster: start of the app, search, going back to "Books" and very fast
+  scrolling. Fine already: Folder Manager and planning a Drive sync. A first
+  Drive sync makes about 4 requests per book, so it will be long at this size;
+  not timed.
+
 ### Changed
 
 - **Two files of the same book are one entry in the library**, always, and Find
@@ -45,6 +71,7 @@ are only listed when KLib pulls them in.
   Hungarian, Slovenian, Swedish and Uzbek texts that add an ending to the name.
 - The Linux package describes itself as "Read and organize your books, comics
   and audiobooks", maintained by KLib Reader. It still carried Readest's text.
+- The README describes KLib Reader, with its own screenshots.
 
 ### Errors found and fixed
 
@@ -55,6 +82,10 @@ are only listed when KLib pulls them in.
   without asking. In every build so far.
 - Importing the older of two files again made KLib forget where the newer one is.
   In every build so far.
+- With thousands of folders, opening one folder could show another folder's books:
+  the two had the same internal id. It happened with two of the 13,050 test
+  folders. A folder whose id is already taken now gets a longer one; all others
+  keep theirs. In every build so far.
 - Find Duplicates could list a Word or RTF original as another version of its book
   and delete it. In Android build 7 and Desktop build 3.
 - On Linux, KLib could not start while Readest was running: both used the same ID,
@@ -73,7 +104,8 @@ are only listed when KLib pulls them in.
 - The credit to Readest in About, the README and the source code: the AGPL-3.0
   licence asks for it.
 - The folder "Readest" inside KLib's own data folder on each device, or in the
-  place you chose with Change Data Location. It holds the whole library; renaming it needs a try on a real phone first.
+  place you chose with Change Data Location. It holds the whole library; renaming
+  it needs a try on a real phone first.
 - An Anki note type "Readest Vocabulary" that is already in AnkiDroid: apps can't
   rename one. You can, in AnkiDroid under Manage note types; KLib then finds it if
   you call it "KLib Reader Vocabulary".
@@ -85,12 +117,11 @@ are only listed when KLib pulls them in.
 
 ### Checks
 
-- All 20,166 automated tests that ran pass (37 are skipped by design). One failed
-  in the full run because the test machine was busy compiling, and passed when run
-  alone.
-- Layout tests in a real browser: 2,152 of 2,160 pass and 1 is skipped. The other
-  7 (Word Lens, footnote popup) are the ones that fail on this test machine with
-  Readest's own code too.
+- All 20,220 automated tests that ran pass on the complete set of changes (37 are
+  skipped by design). Types and lint are clean.
+- Layout tests in a real browser: 2,153 of 2,161 pass and 1 is skipped, on the
+  complete set. The other 7 (Word Lens, footnote popup) are the ones that fail on
+  this test machine with Readest's own code too.
 - The Drive folder rename was tested with Readest's and KLib's sync code against a
   simulated Google Drive, with an updated phone and a PC on the old build, and in
   the app against a test server. It has not yet run against the real Google Drive.
@@ -98,7 +129,8 @@ are only listed when KLib pulls them in.
   parts pass (50 of 50). The Android code and the Windows-only code are compiled
   for the first time in the next build.
 - Not tried yet: deleting real files with Find Duplicates on a phone or in the
-  Windows app.
+  Windows app, and the speed work on a phone, in the Windows app or with a real
+  library of 10,000 books.
 
 ---
 

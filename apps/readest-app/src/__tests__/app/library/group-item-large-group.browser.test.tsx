@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BooksGroup } from '@/types/book';
@@ -86,5 +86,27 @@ describe('GroupItem list row of a large group', () => {
     await page.viewport(3000, 600);
     row.closest<HTMLElement>('[dir]')!.style.width = '2900px';
     await expect.poll(() => shown().length).toBeGreaterThan(before + 20);
+  });
+
+  // Asking a row for its size as it mounts lays out the whole page again, once
+  // for every row that scrolls into view.
+  it('lets the page lay out once before it measures the rows', async () => {
+    const measured = vi.spyOn(Element.prototype, 'scrollWidth', 'get');
+    render(
+      <>
+        {['a', 'b', 'c'].map((id) => (
+          <GroupItem
+            key={id}
+            mode='list'
+            group={{ ...makeGroup(50), id }}
+            isSelectMode={false}
+            groupSelected={false}
+          />
+        ))}
+      </>,
+    );
+    expect(measured).not.toHaveBeenCalled();
+    measured.mockRestore();
+    await expect.poll(() => screen.queryAllByLabelText('Scroll right').length).toBe(3);
   });
 });

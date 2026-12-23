@@ -63,6 +63,7 @@ vi.mock('@/store/settingsStore', () => ({
 }));
 
 import { useProgressAutoSave } from '@/app/reader/hooks/useProgressAutoSave';
+import { flushPendingLibrarySave } from '@/store/bookDataStore';
 import { eventDispatcher } from '@/utils/event';
 
 const flushDebouncedSave = async () => {
@@ -184,6 +185,25 @@ describe('useProgressAutoSave', () => {
     await backgroundApp();
 
     expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Library saves come minutes apart in a library of thousands of books, and
+  // the app can be killed in the background: the shelf would show older progress.
+  test('writes the waiting library save when the app is backgrounded', async () => {
+    const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+    await flushDebouncedSave();
+    h.state.config = { location: 'cfi-loc-next', updatedAt: 1000 };
+    h.state.progress = { location: 'cfi-loc-next' };
+    rerender();
+    vi.mocked(flushPendingLibrarySave).mockClear();
+
+    await backgroundApp();
+
+    expect(flushPendingLibrarySave).toHaveBeenCalledTimes(1);
+    // The page just turned is in it: its own save comes first.
+    expect(vi.mocked(flushPendingLibrarySave).mock.invocationCallOrder[0]).toBeGreaterThan(
+      h.saveConfigMock.mock.invocationCallOrder[0]!,
+    );
   });
 
   test('persists on pagehide (webview teardown / reload)', async () => {

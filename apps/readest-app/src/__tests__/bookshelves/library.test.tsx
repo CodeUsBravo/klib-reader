@@ -6,6 +6,7 @@ import type { Book, BooksGroup } from '@/types/book';
 import type { ShelfSection } from '@/app/library/components/BookshelfStream';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { useLibraryStore } from '@/store/libraryStore';
+import { groupFingerprint } from '@/utils/groupId';
 import { useSettingsStore } from '@/store/settingsStore';
 import { DEFAULT_SYSTEM_SETTINGS as partialSettings } from '@/services/constants';
 import type { SystemSettings } from '@/types/settings';
@@ -38,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   instance: () => undefined,
   appService: null as object | null,
   drop: null as ((drop: BookshelfDrop) => void | Promise<void>) | null,
+  sections: null as ShelfSection[] | null,
 }));
 vi.mock('@/app/library/components/BookshelfDragDrop', () => ({
   BookshelfDragDrop: ({
@@ -152,24 +154,27 @@ vi.mock('@/app/library/components/BookshelfStream', () => ({
       shelf: BookshelfDefinition,
     ) => React.ReactNode;
     importAction: React.ReactNode;
-  }) => (
-    <>
-      {sections.map((s) => (
-        <section
-          key={s.definition.id}
-          data-testid={s.definition.id}
-          data-layout={s.definition.layout}
-        >
-          {s.items.map((item) => (
-            <div key={'hash' in item ? item.hash : item.id}>
-              {renderItem(item, s.definition.layout === 'list' ? 'list' : 'grid', s.definition)}
-            </div>
-          ))}
-        </section>
-      ))}
-      {importAction}
-    </>
-  ),
+  }) => {
+    mocks.sections = sections;
+    return (
+      <>
+        {sections.map((s) => (
+          <section
+            key={s.definition.id}
+            data-testid={s.definition.id}
+            data-layout={s.definition.layout}
+          >
+            {s.items.map((item) => (
+              <div key={'hash' in item ? item.hash : item.id}>
+                {renderItem(item, s.definition.layout === 'list' ? 'list' : 'grid', s.definition)}
+              </div>
+            ))}
+          </section>
+        ))}
+        {importAction}
+      </>
+    );
+  },
 }));
 const books: Book[] = Array.from({ length: 20 }, (_, index) => ({
   hash: `${index}`,
@@ -1259,6 +1264,29 @@ describe('library bookshelf integration', () => {
     await waitFor(() => expect(document.querySelector('.delete-alert')).toBeNull());
     expect(handleBookDelete).toHaveBeenCalledTimes(2);
   });
+  // A save writes the whole library. Deleting a folder of 900 books in batches
+  // of 20 wrote it 47 times, which took minutes in a library of 10,000.
+  it('deletes a large selection in a few saves', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({ ...books[0]!, hash: `m${i}` }));
+    let waiting: (() => void)[] = [];
+    const handleBookDelete = vi.fn(
+      () => new Promise<boolean>((resolve) => waiting.push(() => resolve(true))),
+    );
+    render(<Bookshelf {...props} libraryBooks={many} handleBookDelete={handleBookDelete} />);
+    await act(() => eventDispatcher.dispatch('delete-books', { ids: many.map((b) => b.hash) }));
+    const alert = within(document.querySelector('.delete-alert') as HTMLElement);
+    await act(async () => void fireEvent.click(alert.getByRole('button', { name: 'Delete' })));
+    let saves = 0;
+    while (waiting.length) {
+      const saved = waiting;
+      waiting = [];
+      saves++;
+      await act(async () => saved.forEach((resolve) => resolve()));
+    }
+    expect(handleBookDelete).toHaveBeenCalledTimes(400);
+    expect(document.querySelector('.delete-alert')).toBeNull();
+    expect(saves).toBeLessThanOrEqual(5);
+  });
   it('stops a cancelled deletion even when another one starts before its batch ends', async () => {
     const many = Array.from({ length: 41 }, (_, i) => ({
       ...books[0]!,
@@ -1386,6 +1414,20 @@ describe('library bookshelf integration', () => {
     rerender(<Bookshelf {...props} isSelectMode={false} libraryBooks={seriesBooks} />);
     expect(flags().every((flag) => flag === 'false')).toBe(true);
   });
+  // The library page reads the settings from disk each time it opens. Sorting
+  // and grouping thousands of books again for that takes about a second on a phone.
+  it('keeps its shelves when the same settings are read again', () => {
+    configure(defaultBookshelves(DEFAULT_SYSTEM_SETTINGS));
+    render(<Bookshelf {...props} isSelectMode={false} />);
+    const sections = mocks.sections;
+    expect(sections?.length).toBeGreaterThan(0);
+    const reread = structuredClone(useSettingsStore.getState().settings);
+    act(() => useSettingsStore.setState({ settings: reread }));
+    expect(mocks.sections).toBe(sections);
+
+    act(() => useSettingsStore.setState({ settings: { ...reread, librarySortBy: 'title' } }));
+    expect(mocks.sections).not.toBe(sections);
+  });
   it('searches book contents only within the opened group', () => {
     mocks.appService = {};
     const grouped = books.map((book, index) => ({
@@ -1395,8 +1437,9 @@ describe('library bookshelf integration', () => {
     useSettingsStore.setState({
       settings: { ...useSettingsStore.getState().settings, libraryGroupBy: 'group' },
     });
-    useLibraryStore.setState({ library: grouped, groups: { philosophy: 'Philosophy' } });
-    mocks.params = new URLSearchParams('q=Book&search=text&group=philosophy&shelf=default');
+    const group = groupFingerprint('Philosophy');
+    useLibraryStore.setState({ library: grouped, groups: { [group]: 'Philosophy' } });
+    mocks.params = new URLSearchParams(`q=Book&search=text&group=${group}&shelf=default`);
     render(
       <Bookshelf
         {...props}

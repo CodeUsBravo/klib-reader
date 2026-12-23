@@ -44,6 +44,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
   const _ = useTranslation();
   const { appService, envConfig } = useEnv();
   const {
+    groups,
     setLibrary,
     addGroup,
     getGroups,
@@ -71,7 +72,10 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
   const editorRef = useRef<HTMLInputElement>(null);
   const iconSize = useResponsiveSize(16);
 
-  const allGroups = getGroups();
+  const parentPaths = useMemo(
+    () => new Set(Object.values(groups).map((name) => getParentPath(name))),
+    [groups, getParentPath],
+  );
   const currentGroups = getGroupsByParent(currentPath);
   const groupNameUpdatedAt = useMemo(() => buildGroupNameUpdatedAt(libraryBooks), [libraryBooks]);
   const sortedCurrentGroups = [...currentGroups].sort(
@@ -84,11 +88,16 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
       ? [newGroup, ...sortedCurrentGroups]
       : sortedCurrentGroups;
 
+  // The selection can hold every book of a folder, so the library is gone through once.
+  const chosenBooks = useMemo(() => {
+    const ids = new Set(selectedBooks);
+    return libraryBooks.filter(
+      (book) => ids.has(book.hash) || (!!book.groupId && ids.has(book.groupId)),
+    );
+  }, [libraryBooks, selectedBooks]);
   const isSelectedBooksHasGroup =
     selectedBooks.some((hash) => !isMd5(hash)) ||
-    selectedBooks
-      .map((hash) => libraryBooks.find((book) => book.hash === hash)?.groupId)
-      .some((group) => group && group !== BOOK_UNGROUPED_NAME);
+    chosenBooks.some((book) => book.groupId && book.groupId !== BOOK_UNGROUPED_NAME);
 
   const canRenameGroup = !!renameGroupName;
 
@@ -103,7 +112,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
     const escapedPattern = basePattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const untitledGroupPattern = new RegExp(`^${escapedPattern}\\s*(\\d+)?$`);
 
-    const untitledGroupNumbers = allGroups
+    const untitledGroupNumbers = getGroups()
       .map((group) => {
         const match = group.name.match(untitledGroupPattern);
         return match ? parseInt(match[1] || '1', 10) : null;
@@ -134,19 +143,16 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
   };
 
   const handleRemoveFromGroup = () => {
-    selectedBooks.forEach((id) => {
-      for (const book of libraryBooks.filter((book) => book.hash === id || book.groupId === id)) {
-        if (
-          book &&
-          book.groupId &&
-          book.groupName &&
-          book.groupId !== BOOK_UNGROUPED_ID &&
-          book.groupName !== BOOK_UNGROUPED_NAME
-        ) {
-          setBookGroup(book, undefined, undefined);
-        }
+    for (const book of chosenBooks) {
+      if (
+        book.groupId &&
+        book.groupName &&
+        book.groupId !== BOOK_UNGROUPED_ID &&
+        book.groupName !== BOOK_UNGROUPED_NAME
+      ) {
+        setBookGroup(book, undefined, undefined);
       }
-    });
+    }
     setLibrary([...libraryBooks]);
     appService?.saveLibraryBooks(libraryBooks);
     onConfirm();
@@ -244,13 +250,9 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
   };
 
   const handleConfirmGrouping = () => {
-    selectedBooks.forEach((id) => {
-      for (const book of libraryBooks.filter((book) => book.hash === id || book.groupId === id)) {
-        if (book && selectedGroup) {
-          setBookGroup(book, selectedGroup.id, selectedGroup.name);
-        }
-      }
-    });
+    if (selectedGroup) {
+      for (const book of chosenBooks) setBookGroup(book, selectedGroup.id, selectedGroup.name);
+    }
     setLibrary([...libraryBooks]);
     appService?.saveLibraryBooks(libraryBooks);
     onConfirm();
@@ -272,13 +274,14 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
   }, [refreshGroups]);
 
   useEffect(() => {
-    const groupIds = selectedBooks
-      .map((id) => libraryBooks.find((book) => book.hash === id || book.groupId === id)?.groupId)
-      .filter((groupId) => groupId);
-    if (Array.from(new Set(groupIds)).length === 1) {
+    // By name: the id a book was saved with can be another folder's too.
+    const names = new Set(chosenBooks.map((book) => book.groupId && book.groupName));
+    names.delete(undefined);
+    names.delete('');
+    if (names.size === 1) {
+      const [name] = names;
       setTimeout(() => {
-        const allGroups = getGroups();
-        const group = allGroups.find((group) => group.id === groupIds[0]);
+        const group = getGroups().find((group) => group.name === name);
         setSelectedGroup(group || null);
         if (group && !currentPath) {
           const parent = getParentPath(group.name);
@@ -407,7 +410,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
         <ul className='groups-list mt-4 grid grid-cols-2 gap-2 overflow-x-hidden'>
           {currentGroupsList.map((group, index) => {
             const displayName = getDisplayName(group.name);
-            const hasChildren = allGroups.some((g) => g.name.startsWith(group.name + '/'));
+            const hasChildren = parentPaths.has(group.name);
             return (
               <div key={index} className='flex min-w-0 gap-1'>
                 <button
