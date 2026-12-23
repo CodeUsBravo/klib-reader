@@ -17,6 +17,9 @@ appId: io.github.codeusbravo.klibreader
 - extendedWaitUntil:
     visible: '.*Alice.*'
     timeout: 60000
+- extendedWaitUntil:
+    visible: '.*Duokan footnote.*'
+    timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: 4-library
 - tapOn: '.*Alice.*'

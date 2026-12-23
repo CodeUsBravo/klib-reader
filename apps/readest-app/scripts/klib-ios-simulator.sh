@@ -51,11 +51,11 @@ try() {
 }
 
 xcrun simctl install "$device" "$app"
-# What a PC would copy into the KLib Reader folder: a book and a folder.
+# What a PC would copy into the KLib Reader folder: a book, and a book in a folder.
 before=$(documents)
-mkdir -p "$before/Japanese"
+mkdir -p "$before/Tests"
 cp "$books/sample-alice.epub" "$before/"
-cp "$books/sample-ja-ruby.epub" "$before/Japanese/"
+cp "$books/repro-6155-footnote-images.epub" "$before/Tests/"
 
 xcrun simctl launch "$device" "$id"
 sleep 20
