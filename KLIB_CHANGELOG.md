@@ -10,7 +10,7 @@ are only listed when KLib pulls them in.
   numbering starts at 1.0.0.
 - **Build** is the GitHub Actions run number of the workflow that made it:
   "KLib Android" makes the APK, "KLib Desktop" makes the Windows and Linux
-  installers. Builds land in
+  installers, "KLib iPhone" makes the iPhone app. Builds land in
   [Releases](https://github.com/CodeUsBravo/klib-reader/releases).
 - **Errors** lists what went wrong in that build or was found while testing it,
   with the fix and the build that carries the fix.
@@ -19,9 +19,17 @@ are only listed when KLib pulls them in.
 ## Unreleased (next: 1.0.0)
 
 Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
+Commits `f815752` "KLib: Drive sync no longer gets stuck, ReadEra reading progress,
+KLib Reader names on Android, duplicate fixes" and `91d1250`, the merge of
+[pull request 4](https://github.com/CodeUsBravo/klib-reader/pull/4) (iPhone).
 
 ### Added
 
+- **KLib Reader on iPhone.** The workflow "KLib iPhone" builds an app file (.ipa)
+  that you install from a PC with a free Apple ID. "KLib Reader Folder" in the
+  menu reads the books in KLib's own folder on the iPhone in place, and their
+  addresses are corrected when iOS moves that folder at a reinstall. Not in this
+  first version: share to KLib, the widget, CarPlay and iCloud.
 - **KLib in Portuguese.** The 249 entries of KLib's own texts (menus, Find
   Duplicates, Quotes, Folder Manager, ReadEra import, offline voices, messages)
   that showed in English are translated, for Portugal and for Brazil. A new test
@@ -57,6 +65,9 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
   of running parts. The help link for Linux opens KLib's README.
 - The keyboard shortcuts window no longer links to Readest's guide. The window
   lists every shortcut itself, your own changes included.
+
+- Import Books keeps its Cancel and OK buttons in view on a phone.
+- The iCloud setting shows only on devices where iCloud can work.
 
 ### Fixed
 
@@ -97,6 +108,17 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
 - On Windows and Linux, showing a book in Discord could fail when it had a very long
   title or author with accents. Found while changing the picture.
 
+### Errors in the iPhone builds, all fixed
+
+- Run 51394002364: the iPhone code did not compile with Xcode 26.6. One file was too
+  slow to type-check and one part needs the iOS 27 tools.
+- Run 51403860125: no Xcode was selected after a disk clean-up.
+- Runs 51399243486, 51408370264, 51413732972 and 51424342189: GitHub had no Mac free.
+  The workflow now lines up again by itself.
+- Runs 51438464802 and 51456762675 built the app, but the checks in the iPhone
+  simulator had faulty steps (one tapped the cover picture, one looked for a
+  hidden voice name).
+
 ### Safety
 
 - Before one of two "identical" files is deleted they are compared in full, and
@@ -127,6 +149,11 @@ Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
   link and that the notification icon has no colour. 20,197 unit tests pass, 0 fail
   (37 skipped); the Windows and Linux code compiles. The Android code first compiles in the
   next build, and widgets, Android Auto and the notification still need a phone.
+- iPhone: run
+  [51473991873](https://github.com/CodeUsBravo/klib-reader/actions/runs/51473991873)
+  (iPhone build 10, commit `0ad2a02`) passes its five checks in the simulator, and
+  20,258 unit tests pass. Not tried: a real iPhone, and completing the Google
+  sign-in there.
 
 ---
 
