@@ -11,12 +11,15 @@ import {
   entryId,
   mergeEntries,
   normalizeWordKey,
+  withEditTime,
 } from '@/services/vocabulary/entry';
 import {
   VOCABULARY_FILENAME,
   readVocabularyFile,
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
+import { SYNC_WANTED_EVENT } from '@/services/klib/sync/settingsTimes';
+import { eventDispatcher } from '@/utils/event';
 
 const PERSIST_DELAY_MS = 500;
 
@@ -114,17 +117,22 @@ const freshEntry = (word: string, lang: string, key: string, now: number): Vocab
 });
 
 export const useVocabularyStore = create<VocabularyStore>((set, get) => {
-  const put = (next: VocabularyEntry[]) => {
+  const put = (next: VocabularyEntry[], { synced = false } = {}) => {
     set((s) => {
       const entries = { ...s.entries };
       for (const e of next) entries[e.id] = e;
       return { entries, version: s.version + 1 };
     });
     schedulePersist();
+    if (!synced) void eventDispatcher.dispatch(SYNC_WANTED_EVENT);
   };
-  const update = (id: string, patch: (e: VocabularyEntry) => VocabularyEntry) => {
+  const update = (
+    id: string,
+    fields: Parameters<typeof withEditTime>[1],
+    patch: (e: VocabularyEntry) => VocabularyEntry,
+  ) => {
     const current = get().entries[id];
-    if (current) put([{ ...patch(current), modifiedAt: Date.now(), dirty: true }]);
+    if (current) put([{ ...withEditTime(patch(current), fields, Date.now()), dirty: true }]);
   };
 
   return {
@@ -185,17 +193,17 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       return id;
     },
 
-    setState: (id, state) => update(id, (e) => ({ ...e, state })),
+    setState: (id, state) => update(id, ['state'], (e) => ({ ...e, state })),
 
     setHint: (id, hint) =>
-      update(id, (e) => {
+      update(id, ['hint'], (e) => {
         const trimmed = hint.trim();
         const { hint: _old, ...rest } = e;
         return trimmed ? { ...rest, hint: trimmed } : rest;
       }),
 
     setNote: (id, note) =>
-      update(id, (e) => {
+      update(id, ['note'], (e) => {
         const trimmed = note.trim();
         const { note: _old, ...rest } = e;
         return trimmed ? { ...rest, note: trimmed } : rest;
@@ -219,7 +227,7 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
     },
 
     remove: (id) =>
-      update(id, (e) => {
+      update(id, ['state', 'hint', 'note'], (e) => {
         const { hint: _hint, note: _note, ...rest } = e;
         return { ...rest, state: 'none', occurrences: [], deletedAt: Date.now() };
       }),
@@ -248,13 +256,13 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
         }
         // Imports only move a word up: a plan made before the word moved up
         // (Sync and an import running together) must not undo it.
-        const raise = state && STATE_RANK[state] > STATE_RANK[base.state];
-        next.set(id, {
-          ...base,
-          ...(raise ? { state } : {}),
+        const edits = {
+          ...(state && STATE_RANK[state] > STATE_RANK[base.state] ? { state } : {}),
           ...(hint ? { hint } : {}),
           ...(note?.trim() && !base.note ? { note: note.trim() } : {}),
-          modifiedAt: now,
+        };
+        next.set(id, {
+          ...withEditTime({ ...base, ...edits }, Object.keys(edits) as (keyof typeof edits)[], now),
           dirty: true,
         });
       }
@@ -271,6 +279,7 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
           // Local changes the server hasn't seen yet still need a push.
           return local.dirty ? { ...merged, dirty: true } : merged;
         }),
+        { synced: true },
       );
     },
 
@@ -285,7 +294,7 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       const clean = pushed
         .filter((p) => entries[p.id] === p)
         .map(({ dirty: _dirty, ...rest }) => rest);
-      if (clean.length) put(clean);
+      if (clean.length) put(clean, { synced: true });
     },
 
     getLearningAndMastered: (lang) => {

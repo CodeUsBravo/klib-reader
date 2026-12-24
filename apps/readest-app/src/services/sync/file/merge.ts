@@ -6,6 +6,7 @@ import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
 import { isRemoteReviewNewer } from '@/services/klib/bookReview';
 import { lacksAudioBookmarks, withAudioBookmarksOf } from '@/services/klib/audioBookmarks';
+import { samePages } from '@/services/klib/readingPlace';
 import { RemoteBookConfig } from './wire';
 
 /**
@@ -83,10 +84,17 @@ export const mergeBookConfig = (
   const filteredRemote = Object.fromEntries(
     Object.entries(remote.config).filter(([, v]) => v !== null && v !== undefined),
   ) as Partial<BookConfig>;
-  const merged: BookConfig =
-    remoteConfigUpdated >= localConfigUpdated
-      ? ({ ...local, ...filteredRemote } as BookConfig)
-      : ({ ...filteredRemote, ...local } as BookConfig);
+  const remoteWins = remoteConfigUpdated >= localConfigUpdated;
+  const merged: BookConfig = remoteWins
+    ? ({ ...local, ...filteredRemote } as BookConfig)
+    : ({ ...filteredRemote, ...local } as BookConfig);
+  // KLib Reader: a place that came from another file of the book is only a page
+  // (services/klib/sameBook.ts). The location of the older place isn't its own.
+  const [winner, loser] = remoteWins ? [filteredRemote, local] : [local, filteredRemote];
+  if (winner.progress && !winner.location && !samePages(winner.progress, loser.progress)) {
+    merged.location = undefined;
+    merged.xpointer = winner.xpointer;
+  }
   const notes = mergeNotes(local.booknotes ?? [], remote.booknotes ?? []);
   merged.booknotes = notes;
   // A union, whichever side won the scalars: recording audio never bumps
@@ -362,6 +370,11 @@ export const resolvePublishedBook = (local: Book, remote: Book | undefined): Boo
         : remote.fileSyncDeletionRequestedAt,
       updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
     };
+  }
+  // KLib Reader: a book deleted here and read on elsewhere since is live again,
+  // also when this device doesn't take it back (it has another file of it).
+  if (local.deletedAt && remote && !remote.deletedAt) {
+    return (remote.updatedAt ?? 0) > local.deletedAt ? remote : local;
   }
   if (!remote || remote.deletedAt || local.deletedAt) return local;
   const group = pickFresherGroup(local, remote, (remote.updatedAt ?? 0) > (local.updatedAt ?? 0));

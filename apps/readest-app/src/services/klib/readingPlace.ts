@@ -18,6 +18,13 @@ export const readFraction = (progress: PagePair | null | undefined): number => {
   return Math.min(1, Math.max(0, current / total));
 };
 
+/** Where to open a book of which only the page is known: within that page. */
+export const pageFraction = (progress: PagePair | null | undefined): number => {
+  const [current, total] = progress ?? [];
+  if (!current || !total || total <= 0) return 0;
+  return Math.min(1, Math.max(0, (current - 0.5) / total));
+};
+
 /** Whether `a` is further into the book than `b`, however each counts its pages. */
 export const isFurtherRead = (
   a: PagePair | null | undefined,

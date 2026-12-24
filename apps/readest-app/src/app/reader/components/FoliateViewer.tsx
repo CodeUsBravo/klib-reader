@@ -103,6 +103,7 @@ import { getCurrentRendererLayout, useDuoPose } from '@/hooks/useDuoPose';
 import { applyRendererLayout } from '@/utils/duo';
 import { getLockedPanX } from '../utils/lockedPan';
 import { setKLibPdfCrop } from '@/services/klib/pdfCrop';
+import { pageFraction } from '@/services/klib/readingPlace';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TransformContext } from '@/services/transformers/types';
@@ -1333,7 +1334,8 @@ const FoliateViewer: React.FC<{
       if (lastLocation) {
         await view.init({ lastLocation });
       } else {
-        await view.goToFraction(0);
+        // KLib Reader: read on in another file of the book (services/klib/sameBook.ts).
+        await view.goToFraction(pageFraction(config.progress));
       }
       // The reader is showing a deep-link target, not the user's actual reading
       // position. Mark the view as a preview so progress writers (auto-save,

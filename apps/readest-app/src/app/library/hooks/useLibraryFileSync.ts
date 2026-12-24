@@ -4,7 +4,10 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useFileSyncStore } from '@/store/fileSyncStore';
 import { debounce } from '@/utils/debounce';
+import { eventDispatcher } from '@/utils/event';
+import { SYNC_WANTED_EVENT } from '@/services/klib/sync/settingsTimes';
 import { getActiveFileSyncBackends } from '@/services/sync/cloudSyncProvider';
 import { runFileLibrarySyncPass } from '@/services/sync/file/runLibrarySync';
 
@@ -36,6 +39,7 @@ export const useLibraryFileSync = () => {
   const { envConfig } = useEnv();
   const settings = useSettingsStore((s) => s.settings);
   const customFonts = useSettingsStore((s) => s.settings?.customFonts);
+  const bookshelves = useSettingsStore((s) => s.settings?.bookshelves);
   const library = useLibraryStore((s) => s.library);
   const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const { userProfilePlan } = useQuotaStats();
@@ -46,7 +50,15 @@ export const useLibraryFileSync = () => {
   // ref), so it isn't recreated — and lost — on every settings change.
   const passRef = useRef<() => void>(() => {});
   passRef.current = () => void runFileLibrarySyncPass(envConfig, _);
-  const debouncedSync = useMemo(() => debounce(() => passRef.current(), SYNC_DEBOUNCE_MS), []);
+  const debouncedSync = useMemo(() => {
+    const run = debounce(() => {
+      // KLib Reader: a pass that is running may be past what changed, and a
+      // second one is refused. Asked again, once this call is over, until it ends.
+      if (useFileSyncStore.getState().activeKind) queueMicrotask(run);
+      else passRef.current();
+    }, SYNC_DEBOUNCE_MS);
+    return run;
+  }, []);
   // Leaving the screen inside the quiet window (opening a book right after an
   // import) runs the waiting pass now. Cancelling it kept a new book out of
   // library.json until the user next sat on this screen for 5 s (#7464).
@@ -59,5 +71,15 @@ export const useLibraryFileSync = () => {
   useEffect(() => {
     if (!hasBackends || !libraryLoaded) return;
     debouncedSync();
-  }, [library, customFonts, libraryLoaded, hasBackends, debouncedSync]);
+  }, [library, customFonts, bookshelves, libraryLoaded, hasBackends, debouncedSync]);
+
+  // KLib Reader: settings, words and statistics ride the same pass.
+  useEffect(() => {
+    if (!hasBackends || !libraryLoaded) return;
+    const events = [SYNC_WANTED_EVENT, 'book-stats-changed'];
+    for (const event of events) eventDispatcher.on(event, debouncedSync);
+    return () => {
+      for (const event of events) eventDispatcher.off(event, debouncedSync);
+    };
+  }, [libraryLoaded, hasBackends, debouncedSync]);
 };

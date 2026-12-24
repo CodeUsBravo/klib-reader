@@ -2,6 +2,12 @@ import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import {
+  findSameBooks,
+  oneFilePerBook,
+  takeFromSameBook,
+  type SameBooks,
+} from '@/services/klib/sameBook';
 import { FileHead, FileSyncError, FileSyncProvider } from './provider';
 import { LocalStore } from './localStore';
 import {
@@ -116,6 +122,10 @@ export interface SyncLibraryResult {
    * run that could not write it must not be reported as a plain success.
    */
   indexPushFailed: boolean;
+  /** KLib Reader: other files of the books here that other devices have. */
+  sameBooks?: SameBooks;
+  /** KLib Reader: why settings, words or other data did not sync (services/klib/sync). */
+  restFailures?: string[];
 }
 
 export interface SyncLibraryOptions {
@@ -883,6 +893,19 @@ export class FileSyncEngine {
       );
     }
 
+    // KLib Reader: books here that other devices have another file of
+    // (services/klib/sameBook.ts). Each device goes on with its own file.
+    const sameBooks: SameBooks = remoteIndex?.books
+      ? findSameBooks(allBooksMap.values(), remoteIndex.books)
+      : new Map();
+    // A peer that imports another file of a book deletes the row of the first
+    // one. A device that has only that one keeps it, unless it can download the
+    // other: the file here isn't in a folder of the reader's.
+    const isReplacedElsewhere = (local: Book): boolean =>
+      sameBooks
+        .get(local.hash)
+        ?.some((other) => !!local.filePath || !uploadedHashes.has(other.hash)) ?? false;
+
     // Deletion propagation (#4860): a book a peer tombstoned in the shared index
     // must be removed from this device too, not just hidden on the origin. Apply
     // the deletion with edit-wins-over-delete semantics — only when it is newer
@@ -893,6 +916,7 @@ export class FileSyncEngine {
       const remoteDeletions = remoteIndex.books.filter((rb) => {
         if (!rb.deletedAt) return false;
         const local = allBooksMap.get(rb.hash);
+        if (local && isReplacedElsewhere(local)) return false;
         return !!local && !local.deletedAt && (rb.deletedAt ?? 0) > (local.updatedAt ?? 0);
       });
       await runPool(remoteDeletions, concurrency, async (rb) => {
@@ -918,6 +942,52 @@ export class FileSyncEngine {
           console.warn('file sync: local delete failed', rb.hash, e);
         }
       });
+    }
+
+    // KLib Reader: the place, notes and the rest that another file of a book has.
+    const hashesOfSameBooks = new Set<string>();
+    if (canPull) {
+      const tombstones = new Map(
+        remoteIndex?.books?.filter((rb) => rb.deletedAt).map((rb) => [rb.hash, rb.deletedAt!]),
+      );
+      const rows: Book[] = [];
+      await runPool(
+        Array.from(sameBooks),
+        concurrency,
+        async ([hash, others]) => {
+          let local = allBooksMap.get(hash)!;
+          if (local.deletedAt) return;
+          for (const other of others) hashesOfSameBooks.add(other.hash);
+          try {
+            const exchange = { engine: this, store: this.store, canPush, ...options };
+            const row = await takeFromSameBook(exchange, local, others);
+            // Kept though a peer deleted it, which takes a later date.
+            const deletedAt = tombstones.get(hash) ?? -1;
+            const isKept = deletedAt >= (row ?? local).updatedAt;
+            if (!row && !isKept) return;
+            local = { ...(row ?? local), ...(isKept && { updatedAt: deletedAt + 1 }) };
+            rows.push(local);
+          } catch (e) {
+            noteAbort(e);
+            failedConfigHashes.add(hash);
+            console.warn('file sync: other file of a book failed', hash, e);
+          }
+        },
+        aborted,
+      );
+      // One library write for all of them: the first pass can find hundreds.
+      try {
+        if (this.store.updateBookRows) await this.store.updateBookRows(rows);
+        else for (const row of rows) await this.store.updateBookMetadata(row);
+        for (const row of rows) {
+          allBooksMap.set(row.hash, row);
+          syncedHashes.add(row.hash);
+        }
+        result.metadataUpdated += rows.length;
+      } catch (e) {
+        for (const row of rows) failedConfigHashes.add(row.hash);
+        console.warn('file sync: other files of books not saved', e);
+      }
     }
 
     // Cover repair (#5931). A row Readest Cloud restored as metadata-only is in
@@ -1024,6 +1094,12 @@ export class FileSyncEngine {
     // (cold cache) and on Full Sync.
     if (canPull && (!remoteIndexUnchanged || fullSync)) {
       const candidateHashes = new Set<string>();
+      // KLib Reader: of several files of a book that isn't here, one is added.
+      const uploaded = (remoteIndex?.books ?? []).filter(
+        (rb) => !rb.deletedAt && uploadedHashes.has(rb.hash) && !allBooksMap.has(rb.hash),
+      );
+      const chosen = new Set(oneFilePerBook(uploaded));
+      const otherFiles = new Set(uploaded.filter((rb) => !chosen.has(rb)).map((rb) => rb.hash));
 
       // 1) Seed with hashes from the remote index (when the file exists).
       if (remoteIndex && remoteIndex.books) {
@@ -1031,6 +1107,8 @@ export class FileSyncEngine {
           const local = allBooksMap.get(rb.hash);
           const revivesLocalTombstone =
             !!local?.deletedAt && (rb.updatedAt ?? 0) > (local.deletedAt ?? 0);
+          // KLib Reader: one entry for a book, whichever file of it is here.
+          if (hashesOfSameBooks.has(rb.hash) || otherFiles.has(rb.hash)) continue;
           if ((!local || revivesLocalTombstone) && !rb.deletedAt) {
             candidateHashes.add(rb.hash);
             // Provisionally register the indexed book — fields refreshed below
@@ -1057,6 +1135,7 @@ export class FileSyncEngine {
         for (const entry of dirEntries) {
           if (!entry.isDirectory) continue;
           remoteHashDirs.add(entry.name);
+          if (hashesOfSameBooks.has(entry.name) || otherFiles.has(entry.name)) continue;
           if (!allBooksMap.has(entry.name) && !remoteTombstones.has(entry.name)) {
             candidateHashes.add(entry.name);
           }
@@ -1448,15 +1527,15 @@ export class FileSyncEngine {
         books.some((b) => {
           const r = remoteAllByHash.get(b.hash);
           if (!r) return true;
-          if (!!r.deletedAt !== !!b.deletedAt) return true;
           // Compare what would be published: an older local tombstone yields to
           // the remote one, and that alone is not a change worth pushing.
           const published = resolvePublishedBook(b, r);
+          if (!!r.deletedAt !== !!published.deletedAt) return true;
           if ((r.fileSyncDeletionRequestedAt ?? 0) !== (published.fileSyncDeletionRequestedAt ?? 0))
             return true;
           // Local row newer on any clock — a group-only edit leaves updatedAt
           // alone (#6414) but still has to reach library.json.
-          return isRemoteBookRowNewer(r, b);
+          return isRemoteBookRowNewer(r, published);
         });
 
       if (indexDirty) {
@@ -1531,6 +1610,7 @@ export class FileSyncEngine {
     }
 
     result.booksSynced = syncedHashes.size;
+    result.sameBooks = sameBooks;
     return result;
   }
 }

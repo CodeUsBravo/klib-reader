@@ -24,6 +24,25 @@ export const serializeRawConfig = (config: Partial<BookConfig>): string => {
 const isSameViewSettingValue = (a: unknown, b: unknown): boolean =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
 
+/** The view settings a book has for itself: what differs from the global ones. */
+export const ownViewSettings = (
+  viewSettings: Partial<ViewSettings>,
+  globalViewSettings: ViewSettings,
+): Partial<ViewSettings> =>
+  Object.entries(viewSettings).reduce(
+    (acc: Partial<Record<keyof ViewSettings, unknown>>, [key, value]) => {
+      // Proofread rules don't fall back to the global ones (see deserializeConfig),
+      // so only an empty list can be left out.
+      const fallback =
+        key === 'proofreadRules' ? [] : globalViewSettings[key as keyof ViewSettings];
+      if (!isSameViewSettingValue(fallback, value)) {
+        acc[key as keyof ViewSettings] = value;
+      }
+      return acc;
+    },
+    {} as Partial<Record<keyof ViewSettings, unknown>>,
+  ) as Partial<ViewSettings>;
+
 export const serializeConfig = (
   config: BookConfig,
   globalViewSettings: ViewSettings,
@@ -43,19 +62,7 @@ export const serializeConfig = (
   // object that downstream `deserializeConfig` re-hydrates from globals.
   const viewSettings = (config.viewSettings ?? {}) as Partial<ViewSettings>;
   const searchConfig = (config.searchConfig ?? {}) as Partial<BookSearchConfig>;
-  config.viewSettings = Object.entries(viewSettings).reduce(
-    (acc: Partial<Record<keyof ViewSettings, unknown>>, [key, value]) => {
-      // Proofread rules don't fall back to the global ones (see deserializeConfig),
-      // so only an empty list can be left out.
-      const fallback =
-        key === 'proofreadRules' ? [] : globalViewSettings[key as keyof ViewSettings];
-      if (!isSameViewSettingValue(fallback, value)) {
-        acc[key as keyof ViewSettings] = value;
-      }
-      return acc;
-    },
-    {} as Partial<Record<keyof ViewSettings, unknown>>,
-  ) as Partial<ViewSettings>;
+  config.viewSettings = ownViewSettings(viewSettings, globalViewSettings);
   config.searchConfig = Object.entries(searchConfig).reduce(
     (acc: Partial<Record<keyof BookSearchConfig, unknown>>, [key, value]) => {
       if (defaultSearchConfig[key as keyof BookSearchConfig] !== value) {

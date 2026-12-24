@@ -34,6 +34,7 @@ import {
   type SyncLibraryResult,
 } from '@/services/sync/file/engine';
 import { downloadFont, syncFonts } from '@/services/sync/file/fonts';
+import { syncTheRest } from '@/services/klib/sync/afterLibrarySync';
 import { oldSyncFolder, syncOldFolder } from '@/services/klib/syncFolder';
 import {
   assertSyncTurnedOn,
@@ -184,7 +185,10 @@ const syncOneBackend = async (
       console.warn('[cloudSync] font sync failed', kind, e);
     }
   }
-  if (!result.failures && !result.indexPushFailed) {
+  // KLib Reader: settings, shelves, words, statistics and the rest.
+  useFileSyncStore.getState().updateProgress(kind, _('Syncing…'));
+  await syncTheRest(envConfig, kind, result, { strategy, fullSync: false });
+  if (!result.failures && !result.indexPushFailed && !result.restFailures?.length) {
     const latest = useSettingsStore.getState().settings;
     const next = { ...latest, [key]: { ...latest[key], lastSyncedAt: Date.now() } };
     useSettingsStore.getState().setSettings(next);
@@ -246,6 +250,7 @@ export const runFileLibrarySyncPass = async (
                 failures: merged.failures + result.failures,
                 failedBooks: [...merged.failedBooks, ...result.failedBooks],
                 indexPushFailed: merged.indexPushFailed || result.indexPushFailed,
+                restFailures: [...(merged.restFailures ?? []), ...(result.restFailures ?? [])],
               }
             : result;
         }

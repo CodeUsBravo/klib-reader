@@ -32,8 +32,8 @@ export interface VocabularyEntry {
   hint?: string;
   /**
    * KLib Reader: the reader's own note on the word, any length (a ReadEra
-   * dictionary word's comment comes in here). Kept on this device and in
-   * backups; Readest's account sync has no place for it.
+   * dictionary word's comment comes in here). Kept in backups and in the sync
+   * with the reader's storage; Readest's account sync has no place for it.
    */
   note?: string;
   /** Newest first, at most MAX_OCCURRENCES. */
@@ -41,6 +41,11 @@ export interface VocabularyEntry {
   createdAt: number;
   /** Epoch ms of the last change on any device; the newer side wins on merge. */
   modifiedAt: number;
+  /**
+   * KLib Reader: when each of these was last changed, once one has been, so
+   * edits of different ones on two devices both stay. Unset: at `modifiedAt`.
+   */
+  editedAt?: { state: number; hint: number; note: number };
   /** Tombstone; a deleted entry keeps syncing so other devices drop it too. */
   deletedAt?: number | null;
   /** Local only: changed since the last successful push. */

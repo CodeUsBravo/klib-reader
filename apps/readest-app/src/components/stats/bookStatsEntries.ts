@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
+import { getActiveFileSyncBackends } from '@/services/sync/cloudSyncProvider';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { formatDate } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
@@ -38,20 +40,30 @@ export const useBookStatsEntries = () => {
   return { describe, inLibrary };
 };
 
-/** Whether a change to the statistics reaches every device: stats sync is on. */
-export const useStatsSynced = () => {
+/** Whether the statistics sync with a Readest account. */
+export const useStatsAccount = () => {
   const { user } = useAuth();
   return !!user && isSyncCategoryEnabled('stats');
+};
+
+/**
+ * Whether a change to the statistics reaches every device: they sync with an
+ * account, or (KLib Reader) with the reader's own storage.
+ */
+export const useStatsSynced = () => {
+  const account = useStatsAccount();
+  const storage = useSettingsStore((s) => getActiveFileSyncBackends(s.settings).length > 0);
+  return account || storage;
 };
 
 /**
  * Loaded on use, so the menus that import the stats dialog don't pull the
  * sync client (and its API base URL) into their module graph.
  */
-export const loadStatsSync = async (synced: boolean) => {
+export const loadStatsSync = async (account: boolean) => {
   const [{ SyncClient }, sync] = await Promise.all([
     import('@/libs/sync'),
     import('@/services/statistics/statsSync'),
   ]);
-  return { sync, client: synced ? new SyncClient() : null };
+  return { sync, client: account ? new SyncClient() : null };
 };

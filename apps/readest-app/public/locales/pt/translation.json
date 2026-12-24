@@ -3532,5 +3532,15 @@
   "{{count}} ReadEra books are not in your library. Add them, then import the backup again to bring their notes._other": "{{count}} livros do ReadEra não estão na sua biblioteca. Adicione-os e importe de novo a cópia de segurança para trazer as notas.",
   "Favorites_books": "Favoritos",
   "Series_list": "Séries",
-  "KLib Reader Folder": "Pasta KLib Reader"
+  "KLib Reader Folder": "Pasta KLib Reader",
+  "Everything in KLib syncs, except passwords, sign-ins and folder locations, which stay on each device.": "Tudo no KLib é sincronizado, exceto palavras-passe, inícios de sessão e localizações de pastas, que ficam em cada dispositivo.",
+  "Sync Font Size and Margins": "Sincronizar tamanho da letra e margens",
+  "When off, this device keeps its own": "Quando desligado, este dispositivo mantém os seus",
+  "Some of your settings, words or statistics did not sync. Please sync again.": "Algumas das suas definições, palavras ou estatísticas não foram sincronizadas. Sincronize novamente.",
+  "Downloading the audiobook. You can go on reading.": "A transferir o audiolivro. Pode continuar a ler.",
+  "The audiobook is on this device.": "O audiolivro está neste dispositivo.",
+  "The audiobook is not in your storage yet. On the device that has it, turn on Upload Book Files and sync.": "O audiolivro ainda não está no seu armazenamento. No dispositivo que o tem, ligue Enviar ficheiros de livros e sincronize.",
+  "The audiobook could not be downloaded.": "Não foi possível transferir o audiolivro.",
+  "Downloading Audiobook…": "A transferir audiolivro…",
+  "Download Audiobook": "Transferir audiolivro"
 }

@@ -237,6 +237,21 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
       name: '2026112801_statistics_reading_speed_lang',
       sql: `ALTER TABLE readest_reading_speed ADD COLUMN lang text NOT NULL DEFAULT ''`,
     },
+    {
+      // KLib Reader: books whose statistics were deleted or merged into another
+      // book, so the change reaches the reader's other devices.
+      name: '2026122401_klib_statistics_marks',
+      sql: `
+        CREATE TABLE IF NOT EXISTS klib_statistics_marks (
+          md5 text PRIMARY KEY,
+          changed_at integer NOT NULL,
+          deleted_at integer NOT NULL DEFAULT 0,
+          merged_into text,
+          merged_title text,
+          merged_authors text
+        );
+      `,
+    },
   ],
   // Per-book search index/cache: one search.db in each book's directory
   // (beside cover.png), holding extracted section text so library full-text

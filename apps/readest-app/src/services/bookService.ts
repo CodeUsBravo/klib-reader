@@ -3,6 +3,7 @@ import { FileSystem, AppPlatform, AppService, BaseDir, OsPlatform } from '@/type
 import {
   Book,
   BookConfig,
+  ViewSettings,
   BookContent,
   BookFormat,
   BookLookupIndex,
@@ -86,7 +87,7 @@ function hasVolatileIdentifiers(format: Book['format']) {
  * Import-time fallback key for a book already in the library, or undefined when
  * its `metaHash` is already stable across re-exports (issue #5959).
  */
-function getStableBookHash(book: Book) {
+export function getStableBookHash(book: Book) {
   if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
   return getStableMetadataHash(book.metadata);
 }
@@ -1379,20 +1380,29 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+/** The view settings a book has where it has none of its own. */
+export const getSharedViewSettings = (
+  book: Pick<Book, 'format'>,
+  settings: SystemSettings,
+): ViewSettings => ({
+  ...settings.globalViewSettings,
+  ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
+});
+
 export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
   settings: SystemSettings,
+  /** KLib Reader: adds the look other devices gave the book. */
+  withSyncedLook?: (config: string) => Promise<string>,
 ): Promise<BookConfig> {
-  const globalViewSettings = {
-    ...settings.globalViewSettings,
-    ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
-  };
+  const globalViewSettings = getSharedViewSettings(book, settings);
   try {
     let str = '{}';
     if (await fs.exists(getConfigFilename(book), 'Books')) {
       str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
     }
+    if (withSyncedLook) str = await withSyncedLook(str);
     return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } catch {
     return deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
@@ -1407,10 +1417,7 @@ export async function saveBookConfig(
 ): Promise<void> {
   let serializedConfig: string;
   if (settings) {
-    const globalViewSettings = {
-      ...settings.globalViewSettings,
-      ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
-    };
+    const globalViewSettings = getSharedViewSettings(book, settings);
     serializedConfig = serializeConfig(config, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } else {
     serializedConfig = serializeRawConfig(config);
