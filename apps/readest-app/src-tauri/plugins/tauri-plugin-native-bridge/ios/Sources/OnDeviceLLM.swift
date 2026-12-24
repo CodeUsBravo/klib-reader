@@ -228,11 +228,13 @@ enum OnDeviceLLM {
       {
         return true
       }
-      if #available(iOS 27.0, *), let error = error as? LanguageModelError,
-        case .contextSizeExceeded = error
-      {
-        return true
-      }
+      #if canImport(UIKit, _version: 9127)  // iOS 27 SDK: LanguageModelError
+        if #available(iOS 27.0, *), let error = error as? LanguageModelError,
+          case .contextSizeExceeded = error
+        {
+          return true
+        }
+      #endif
       return false
     }
   #endif

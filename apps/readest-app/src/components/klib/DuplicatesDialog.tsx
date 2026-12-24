@@ -27,6 +27,7 @@ import type { Book } from '@/types/book';
 import { formatBytes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
+import { folderPathLabel } from '@/app/library/utils/klibFolders';
 import { klibBookFormatLabel } from '@/services/klib/audiobooks';
 import {
   klibBaseName,
@@ -246,7 +247,7 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     const isOwn =
       copy.own && copy.size !== null && (copy.extra || !book.filePath || !!klibBookLocalFile(book));
     const folder = !copy.own
-      ? klibParentPath(copy.path!)
+      ? folderPathLabel(klibParentPath(copy.path!))
       : isOwn && ownFolder && appService?.isDesktopApp
         ? `${ownFolder}/${klibOwnFolderOf(copy)}`
         : null;

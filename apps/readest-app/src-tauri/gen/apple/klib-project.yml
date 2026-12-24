@@ -1,0 +1,53 @@
+# KLib Reader for iPhone: the Xcode project that KLib builds.
+#
+# It takes Readest's project.yml as it is and changes only what differs, so
+# Readest's updates merge cleanly. The workflow .github/workflows/klib-ios.yml
+# generates the project from this file:
+#   env -u FORCE_COLOR xcodegen generate --spec klib-project.yml --project .
+#
+# What differs, and why:
+# - KLib's own name and app ID, and no Apple team: the app is built unsigned,
+#   and the tool that installs it signs it with the owner's Apple ID.
+# - No entitlements. A free Apple ID can't sign iCloud, Sign in with Apple,
+#   associated domains or CarPlay, and KLib doesn't need them.
+# - No share extension and no Home Screen widget. Both talk to the app through
+#   an app group, whose name changes when the app is signed with a free Apple
+#   ID, and each would use up one of its ten app IDs.
+# - No Sentry: KLib sends no crash reports.
+include:
+  - project.yml
+packages:REPLACE: {}
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: KLib Reader
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.codeusbravo.klibreader
+      DEVELOPMENT_TEAM: ""
+targets:
+  Readest_iOS:
+    sources:REPLACE:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: Externals
+        buildPhase: none
+      - path: Readest_iOS
+      - path: assets
+        buildPhase: resources
+        type: folder
+      - path: LaunchScreen.storyboard
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: ""
+    dependencies:REPLACE:
+      - framework: libapp.a
+        embed: false
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+      - sdk: WidgetKit.framework
+      - sdk: CarPlay.framework
+      - sdk: MediaPlayer.framework

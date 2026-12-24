@@ -75,6 +75,8 @@ import {
 export interface KLibFolderActions {
   /** The device's Downloads folder; null where folders cannot be read. */
   downloadsFolder: string | null;
+  /** What the entry for that folder is called; "Downloads" when unset. */
+  downloadsLabel?: string;
   /** Opens the folder import with "read in place" and "auto-import" ticked. */
   findBooksInFolder: (folder?: string) => void;
 }
@@ -185,7 +187,7 @@ const useMenuGroups = (folderActions?: KLibFolderActions): MenuEntry[][] => {
       [
         {
           id: 'downloads',
-          label: _('Downloads'),
+          label: folderActions?.downloadsLabel ?? _('Downloads'),
           Icon: PiDownloadSimple,
           appOnly: !downloads,
           count: downloads ? downloadsCount : undefined,

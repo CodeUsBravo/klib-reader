@@ -79,6 +79,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'autoImportFlattenFolders',
   'klibCopyFolder',
   'klibFolderPlaces',
+  'klibContainers',
   'autoImportFolderFormats',
   'savedBookCoverForLockScreenPath',
   'obsidian',

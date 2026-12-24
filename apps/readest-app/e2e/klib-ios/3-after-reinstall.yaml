@@ -1,0 +1,17 @@
+# After the app was installed over itself, as happens every week with a free
+# Apple ID: the library is still there and its books still open.
+appId: io.github.codeusbravo.klibreader
+---
+- extendedWaitUntil:
+    visible: 'Open main menu'
+    timeout: 60000
+- extendedWaitUntil:
+    visible: '.*Alice.*'
+    timeout: 30000
+- takeScreenshot: 1-library
+- tapOn: '.*Alice.*'
+- extendedWaitUntil:
+    notVisible: 'Open main menu'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 2-book
