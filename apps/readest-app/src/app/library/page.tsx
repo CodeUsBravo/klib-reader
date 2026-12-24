@@ -142,6 +142,7 @@ import { QuotesDialog } from '@/components/klib/QuotesDialog';
 import { DuplicatesDialog } from '@/components/klib/DuplicatesDialog';
 import FolderManager, { type KLibPlace } from '@/components/klib/FolderManager';
 import { isKLibPathInside, klibBookForFile } from '@/services/klib/fileManager';
+import { asKLibOwnPath, moveKLibPath } from '@/services/klib/iosContainer';
 import { removeKLibBooks } from '@/services/klib/removeBooks';
 import { ReadEraImportProgress, ReadEraImportSummaryDialog } from '@/components/klib/ReadEraImport';
 import { useReadEraImportJob } from '@/services/klib/readEraImportJob';
@@ -195,6 +196,7 @@ import {
   folderDisplayName,
   klibFolderParams,
   normalizeFolder,
+  setKLibOwnFolder,
   setKLibWatchedRoots,
 } from './utils/klibFolders';
 import { useKLibDownloadsFolder } from './hooks/useKLibDownloadsFolder';
@@ -1543,15 +1545,19 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Local-folder counterpart of useLibraryFileSync: re-scan the folders the
   // user opted into auto-import (a subset of externalLibraryFolders, chosen
   // per-folder in the Import-from-Folder dialog) and import newly-added books
-  // on library open and app focus. Desktop + Android only (iOS security-scoped
-  // bookmarks are out of scope).
+  // on library open and app focus. iOS security-scoped bookmarks are out of
+  // scope, so on iPhone KLib watches only its own folder in Files, which needs
+  // none.
+  const klibDownloadsFolder = useKLibDownloadsFolder(appService);
+  const watchedFolderPaths = (settings.autoImportFolders ?? []).filter(
+    (folder) =>
+      !appService?.isIOSApp ||
+      (!!klibDownloadsFolder && isKLibPathInside(folder, klibDownloadsFolder)),
+  );
+  setKLibOwnFolder(appService?.isIOSApp ? klibDownloadsFolder : null);
   useAutoImportFolders({
-    enabled:
-      (settings.autoImportFolders?.length ?? 0) > 0 &&
-      libraryLoaded &&
-      isTauriAppPlatform() &&
-      !appService?.isIOSApp,
-    folders: settings.autoImportFolders ?? [],
+    enabled: watchedFolderPaths.length > 0 && libraryLoaded && isTauriAppPlatform(),
+    folders: watchedFolderPaths,
     scanAndImport: autoImportFromWatchedFolders,
   });
 
@@ -1848,7 +1854,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // back to the dialog's built-in defaults.
     const ls = typeof window !== 'undefined' ? window.localStorage : null;
     // The web version can't open a folder again by its name.
-    const storedDirectory = isTauriAppPlatform() ? ls?.getItem(LAST_IMPORT_FOLDER_KEY) || '' : '';
+    const storedDirectory = isTauriAppPlatform()
+      ? moveKLibPath(ls?.getItem(LAST_IMPORT_FOLDER_KEY) || '', settings.klibContainers)
+      : '';
     klibWebFolderFilesRef.current = null;
     const storedMode = ls?.getItem(LAST_IMPORT_FOLDER_MODE_KEY);
     const storedFormats = ls?.getItem(LAST_IMPORT_FOLDER_FORMATS_KEY);
@@ -1883,18 +1891,18 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // folder is the folder import with "Read books in place" and "Auto-import new
   // books" ticked, so KLib keeps finding new books there; afterwards the menu
   // shows that folder's books.
-  const klibDownloadsFolder = useKLibDownloadsFolder(appService);
   const klibFindBooksRef = useRef(false);
+  const klibDownloadsLabel = appService?.isIOSApp ? _('KLib Reader Folder') : _('Downloads');
   const klibFolderActions = useMemo<KLibFolderActions>(
     () => ({
       downloadsFolder: klibDownloadsFolder,
+      downloadsLabel: klibDownloadsLabel,
       findBooksInFolder: async (folder?: string) => {
         if (!appService?.canReadExternalDir) return;
         // Android needs All Files Access to read a folder by its path.
         if (appService.isAndroidApp && !(await requestStoragePermission())) return;
         // A folder named rather than picked (Downloads) must be let in too.
-        if (folder && appService.isAndroidApp)
-          await appService.allowPathsInScopes?.([folder], true);
+        if (folder && appService.isMobileApp) await appService.allowPathsInScopes?.([folder], true);
         klibFindBooksRef.current = true;
         setImportFromFolderState({
           initialDirectory: folder ?? '',
@@ -1904,7 +1912,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         });
       },
     }),
-    [appService, klibDownloadsFolder],
+    [appService, klibDownloadsFolder, klibDownloadsLabel],
   );
 
   // KLib Reader: the Folder Manager (components/klib/FolderManager.tsx). Its
@@ -1920,7 +1928,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       list.push({ path, label, kind });
     };
     if (appService?.isAndroidApp) add(ANDROID_STORAGE_FOLDER, _('Phone Storage'), 'storage');
-    add(klibDownloadsFolder, _('Downloads'), 'downloads');
+    add(klibDownloadsFolder, klibDownloadsLabel, 'downloads');
     for (const folder of settings.autoImportFolders ?? []) {
       add(folder, folderDisplayName(folder), 'watched');
     }
@@ -1933,6 +1941,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     _,
     appService,
     klibDownloadsFolder,
+    klibDownloadsLabel,
     settings.autoImportFolders,
     settings.klibCopyFolder,
     settings.klibFolderPlaces,
@@ -1940,8 +1949,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const klibPrepareFolder = useCallback(
     async (path: string) => {
-      if (!appService?.isAndroidApp) return true;
-      if (!(await requestStoragePermission())) return false;
+      if (!appService?.isMobileApp) return true;
+      if (appService.isAndroidApp && !(await requestStoragePermission())) return false;
       // Let in the whole place the folder is in, once, rather than each folder.
       const place = klibPlaces
         .filter((p) => isKLibPathInside(path, p.path))
@@ -2014,6 +2023,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       if (appService.isAndroidApp && !(await requestStoragePermission())) return undefined;
       const response = await selectDirectory();
       picked = response.path || undefined;
+      if (picked && appService.isIOSApp && klibDownloadsFolder) {
+        picked = asKLibOwnPath(picked, klibDownloadsFolder);
+      }
     } else {
       picked = (await appService.selectDirectory?.('read')) || undefined;
     }

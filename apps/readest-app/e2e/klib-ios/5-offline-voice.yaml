@@ -1,0 +1,46 @@
+# KLib's own offline voices: download the fastest one and read a book with it.
+appId: io.github.codeusbravo.klibreader
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: 'Open main menu'
+    timeout: 60000
+- tapOn: 'Open main menu'
+- tapOn: 'Settings'
+- waitForAnimationToEnd
+- tapOn: 'TTS'
+- scrollUntilVisible:
+    element: '.*Offline Voices.*'
+    direction: DOWN
+- tapOn: '.*Offline Voices.*'
+- extendedWaitUntil:
+    visible: '.*Kitten nano.*'
+    timeout: 10000
+- takeScreenshot: 1-voices
+- tapOn:
+    text: 'Download'
+    index: 0
+- extendedWaitUntil:
+    visible: '.*Downloaded ·.*'
+    timeout: 240000
+- takeScreenshot: 2-downloaded
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: '.*Alice.*'
+    timeout: 60000
+- tapOn: '.*Alice.*'
+- extendedWaitUntil:
+    notVisible: 'Open main menu'
+    timeout: 20000
+- waitForAnimationToEnd
+- runFlow: parts-read-aloud.yaml
+# The player's picture shows the voice in use; its list must offer the others.
+- tapOn: 'Voice'
+- extendedWaitUntil:
+    visible: '.*Kitten.*'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 3-voice-list

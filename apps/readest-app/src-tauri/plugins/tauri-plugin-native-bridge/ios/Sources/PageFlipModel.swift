@@ -106,8 +106,11 @@ final class PageFlipModel {
     0, Double.pi - bendAmplitudeForChord(minPressedEdgeX) - pressedSurfaceClearance)
   private static let hingeRotation = maxPressedRollTilt * gestureRollTiltRate
   private static let hingeChordX = minPressedEdgeX / cos(hingeRotation)
-  private static let quadrature: [Double] = (0..<segments * 2).map { i in
-    (Double(i / 2) + 0.5 + (i % 2 == 0 ? -1 : 1) * 0.5 / sqrt(3.0)) / Double(segments)
+  // In steps with explicit types: as one expression, a slow Mac gives up on it.
+  private static let quadrature: [Double] = (0..<segments * 2).map { (i: Int) -> Double in
+    let side: Double = i % 2 == 0 ? -1 : 1
+    let middle: Double = Double(i / 2) + 0.5
+    return (middle + side * 0.5 / sqrt(3.0)) / Double(segments)
   }
 
   private enum Phase { case idle, drag, press, turn, unturn, revert, completed }

@@ -18,6 +18,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useKLibFolderManager, type KLibFolderClipboard } from '@/store/klibFolderManagerStore';
 import { isTauriAppPlatform } from '@/services/environment';
+import { folderPathLabel } from '@/app/library/utils/klibFolders';
 import type { Book } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import {
@@ -183,8 +184,8 @@ const BookFileActions: React.FC<BookFileActionsProps> = ({
   return (
     <div ref={blockRef} className='col-span-2 overflow-hidden sm:col-span-3'>
       <span className='font-bold'>{_('File Path')}</span>
-      <p className='text-neutral-content break-all text-sm' title={book.filePath}>
-        {book.filePath}
+      <p className='text-neutral-content break-all text-sm' title={folderPathLabel(book.filePath)}>
+        {folderPathLabel(book.filePath)}
       </p>
       {renaming && file.canChange ? (
         <form

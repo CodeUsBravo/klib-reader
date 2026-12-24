@@ -3,9 +3,9 @@ import { IoMdCloseCircleOutline } from 'react-icons/io';
 import { MdArrowBackIosNew } from 'react-icons/md';
 
 import { useTranslation } from '@/hooks/useTranslation';
-import { getFilename } from '@/utils/path';
 import BoxedList from '@/components/settings/primitives/BoxedList';
 import SettingsSelect from '@/components/settings/primitives/SettingsSelect';
+import { folderDisplayName, folderPathLabel } from '../utils/klibFolders';
 
 export interface WatchedFolder {
   /** Absolute path, exactly as stored in `settings.autoImportFolders`. */
@@ -78,16 +78,16 @@ const WatchedFoldersPane: React.FC<WatchedFoldersPaneProps> = ({
                 <div
                   dir='auto'
                   className='truncate font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
-                  title={folder.path}
+                  title={folderPathLabel(folder.path)}
                 >
-                  {getFilename(folder.path) || folder.path}
+                  {folderDisplayName(folder.path)}
                 </div>
                 {/* A path reads left to right in an RTL UI too. */}
                 <div
                   className='text-base-content/65 truncate text-[0.85em] rtl:text-right'
                   dir='ltr'
                 >
-                  {folder.path}
+                  {folderPathLabel(folder.path)}
                 </div>
               </div>
               <SettingsSelect

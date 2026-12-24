@@ -3531,5 +3531,6 @@
   "{{count}} ReadEra books are not in your library. Add them, then import the backup again to bring their notes._many": "{{count}} livros do ReadEra não estão na sua biblioteca. Adicione-os e importe de novo a cópia de segurança para trazer as notas.",
   "{{count}} ReadEra books are not in your library. Add them, then import the backup again to bring their notes._other": "{{count}} livros do ReadEra não estão na sua biblioteca. Adicione-os e importe de novo a cópia de segurança para trazer as notas.",
   "Favorites_books": "Favoritos",
-  "Series_list": "Séries"
+  "Series_list": "Séries",
+  "KLib Reader Folder": "Pasta KLib Reader"
 }
