@@ -677,7 +677,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                 if (multicastLock == null) {
                     val wifi = activity.applicationContext
                         .getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
-                    multicastLock = wifi.createMulticastLock("readest-localsend").apply {
+                    multicastLock = wifi.createMulticastLock("klib-localsend").apply {
                         setReferenceCounted(false)
                     }
                 }

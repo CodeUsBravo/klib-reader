@@ -25,6 +25,10 @@ const appService = {
   getBookFileSize: async (book: Book) =>
     fs.files.get(book.filePath ?? `${OWN_FOLDER}/${book.hash}/book.epub`)?.length ?? null,
   resolveFilePath: async () => OWN_FOLDER,
+  readDirectory: async (folder: string) =>
+    [...fs.files.keys()]
+      .filter((path) => path.startsWith(`${folder}/`))
+      .map((path) => ({ path: path.slice(folder.length + 1), size: 1 })),
   deleteFile: vi.fn(async (path: string) => fs.remove(`${OWN_FOLDER}/${path}`, false)),
   loadBookConfig: async () => ({ booknotes: [] }),
 };
@@ -168,6 +172,25 @@ describe('KLib Find Duplicates window', () => {
     await waitFor(() => expect(screen.queryByText(/^No duplicates/)).not.toBeNull());
     expect([...fs.files.keys()]).toEqual([`${OWN_FOLDER}/new/book.epub`]);
     expect(useLibraryStore.getState().library[0]!.klibKeptCopies).toBeUndefined();
+  });
+
+  it('lists the copy KLib made of a book it also reads from a folder', async () => {
+    fs = memoryFs(['/b/dune.epub', `${OWN_FOLDER}/dune/Dune.epub`]);
+    fs.files.set(`${OWN_FOLDER}/dune/Dune.epub`, fs.files.get('/b/dune.epub')!);
+    useLibraryStore.getState().setLibrary([book('dune', 'Dune', '/b/dune.epub')]);
+    await open();
+    const copy = box('Dune.epub').closest('li')!;
+    expect(copy.textContent).toContain(`KLib's own copy${OWN_FOLDER}/dune`);
+    expect(copy.textContent).toContain('Identical file');
+    // KLib opens its own copy first, so that is the one said to be open.
+    expect(copy.textContent).toContain('The file KLib opens');
+    expect(box('dune.epub').closest('li')!.textContent).not.toContain('The file KLib opens');
+    press('Tick Extra Copies');
+    expect(box('Dune.epub').checked).toBe(true);
+    press('Remove…');
+    await act(async () => press('Remove'));
+    await waitFor(() => expect(screen.queryByText(/^No duplicates/)).not.toBeNull());
+    expect([...fs.files.keys()]).toEqual(['/b/dune.epub']);
   });
 
   it('opens on the books an import just brought a second file of', async () => {

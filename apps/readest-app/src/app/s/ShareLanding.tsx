@@ -20,6 +20,7 @@ import { getShare, importShare, type ShareMetadata } from '@/libs/share';
 import { ensureSharedBookLocal } from '@/libs/shareImport';
 import { formatBytes } from '@/utils/book';
 import { navigateToReader } from '@/utils/nav';
+import { KLIB_LINK_SCHEME } from '@/klib';
 
 const formatExpiry = (iso: string, _: TranslationFunc): string => {
   const ms = new Date(iso).getTime() - Date.now();
@@ -82,7 +83,7 @@ const ShareLanding = () => {
     };
   }, [token, _]);
 
-  const appHref = `readest://share/${encodeURIComponent(token)}`;
+  const appHref = `${KLIB_LINK_SCHEME}://share/${encodeURIComponent(token)}`;
 
   const handleAddToLibrary = async () => {
     if (!token || importing || !appService) return;
@@ -235,7 +236,7 @@ const ShareLanding = () => {
             {/* Direct file download is intentionally disabled on the landing
                 page for now (rights / abuse risk). Recipients open the share
                 inside the app — logged-in via "Add to my library", anonymous
-                via the readest:// deep link with a "Get Readest" footnote
+                via the klibreader:// deep link with a "Get Readest" footnote
                 fallback. The /api/share/[token]/download route still exists
                 so we can re-enable the button without a server change. */}
             <div className='mt-4 flex w-full flex-col gap-2 sm:mt-5'>

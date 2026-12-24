@@ -1,0 +1,4 @@
+# Read aloud with the voice KLib picks by itself, in the book the first flow opened.
+appId: io.github.codeusbravo.klibreader
+---
+- runFlow: parts-read-aloud.yaml

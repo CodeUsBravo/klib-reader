@@ -84,7 +84,7 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
 
     /** Promote the capture to a GPU-only bitmap off the UI thread, freeing its CPU copy, and keep at most three pages. */
     override fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit) {
-        val worker = uploads ?: HandlerThread("ReadestPaperUpload", Process.THREAD_PRIORITY_DISPLAY)
+        val worker = uploads ?: HandlerThread("KLibPaperUpload", Process.THREAD_PRIORITY_DISPLAY)
             .apply { start() }.let { Handler(it.looper) }.also { uploads = it }
         worker.post read@{
             // Like NativePaperView: refuse a stale capture unread, and fail the upload of
@@ -218,13 +218,13 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
         @Volatile private var warmed = false
 
         private fun compile(source: String) = runCatching { RuntimeShader(source) }
-            .onFailure { Log.w("ReadestPaper", "RuntimeShader unavailable: ${it.message}") }.getOrNull()
+            .onFailure { Log.w("KLibPaper", "RuntimeShader unavailable: ${it.message}") }.getOrNull()
 
         /** Draw both shaders once offscreen, so the first turn does not wait for their GPU programs. */
         private fun warmUp() {
             if (warmed) return
             warmed = true
-            val worker = HandlerThread("ReadestPaperWarmUp").apply { start() }
+            val worker = HandlerThread("KLibPaperWarmUp").apply { start() }
             Handler(worker.looper).post {
                 var reader: ImageReader? = null
                 var renderer: HardwareRenderer? = null
@@ -245,7 +245,7 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
                         setInputBuffer("uLut", BitmapShader(table, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
                         setFloatUniform("uSize", 1f, 1f); setColorUniform("uPaper", Color.WHITE)
                     }
-                    val root = RenderNode("ReadestPaperWarmUp").apply {
+                    val root = RenderNode("KLibPaperWarmUp").apply {
                         setPosition(0, 0, 1, 1)
                         beginRecording(1, 1).apply {
                             drawRect(0f, 0f, 1f, 1f, Paint().apply { shader = curl })
@@ -256,7 +256,7 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
                     renderer = HardwareRenderer().apply { setSurface(reader.surface); setContentRoot(root) }
                     renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
                 } catch (error: Throwable) {
-                    Log.w("ReadestPaper", "RuntimeShader warm-up skipped: ${error.message}")
+                    Log.w("KLibPaper", "RuntimeShader warm-up skipped: ${error.message}")
                 } finally {
                     renderer?.destroy(); reader?.close(); worker.quitSafely()
                 }

@@ -1,0 +1,211 @@
+# KLib Reader: build the iPhone app on GitHub's Mac machines.
+# Run it from the Actions tab (Run workflow).
+#
+# The result is an unsigned .ipa. iPhones only open signed apps, so a tool on
+# the PC (Sideloadly or AltStore) signs it with the owner's Apple ID while it
+# installs it. Nothing here needs an Apple account, a certificate or a secret.
+#
+# The same code then runs in an iPhone simulator, which keeps screenshots,
+# because nobody can try a build on a Mac by hand.
+#
+# Everything is one job on one machine on purpose: GitHub is often short of
+# Macs, and cancels a job that got none within 15 minutes ("not acquired by
+# Runner"). The jobs at the end then line up again, for about an hour in all,
+# in turn for each of the two kinds of machine that can build it.
+name: KLib iPhone
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: klib-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IOS_DIR: apps/readest-app/src-tauri/gen/apple
+
+jobs:
+  iphone:
+    # macos-26 has the iOS 26 SDK, xcode-27 (the other tries) the iOS 27 one that
+    # Readest builds with. The app is the same but for what only iOS 27 offers.
+    runs-on: macos-26
+    timeout-minutes: 180
+    outputs: &started
+      started: ${{ steps.start.outputs.started }}
+    steps: &build
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+
+      # The xcode-27 machine's default Xcode has no simulated iPhone 17 for its
+      # SDK. Set for the whole machine: Tauri doesn't pass DEVELOPER_DIR on.
+      - name: choose Xcode
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select --switch /Applications/Xcode_27.2.app
+          fi
+          xcodebuild -version
+          echo "XCODE=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          # One cache for all the tries below, for each version of Xcode.
+          shared-key: klib-ios-cargo-${{ env.XCODE }}
+          cache-on-failure: true
+
+      # KLib uses no analytics, crash reporting or Readest accounts, so the
+      # only build setting is the platform.
+      - name: create .env.local file for Next.js
+        run: echo "NEXT_PUBLIC_APP_PLATFORM=tauri" > apps/readest-app/.env.local
+
+      - name: make the Xcode project
+        run: |
+          set -euo pipefail
+          cd apps/readest-app
+          # Tauri's template brings the files Readest keeps out of git (start
+          # screen, icon set, Info.plist); then put back the ones in git.
+          rm -rf src-tauri/gen/apple
+          pnpm tauri ios init --skip-targets-install
+          git checkout -- src-tauri/gen/apple
+          cp src-tauri/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+          # KLib's version of the project (see klib-project.yml). FORCE_COLOR
+          # must be unset: xcodegen would write its value into the project.
+          cd src-tauri/gen/apple
+          rm -rf Readest.xcodeproj
+          env -u FORCE_COLOR xcodegen generate --spec klib-project.yml --project .
+
+      - name: build the app for iPhone
+        timeout-minutes: 90
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: |
+          set -euo pipefail
+          cd apps/readest-app
+          pnpm tauri ios build --target aarch64 --no-sign
+          version=$(node -p "require('./package.json').version")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          find src-tauri/gen/apple/build -maxdepth 3 | head -50
+
+      - name: check the app
+        run: |
+          set -euo pipefail
+          ipa="KLib-Reader_${VERSION}-${GITHUB_RUN_NUMBER}_iphone-unsigned.ipa"
+          cp "$IOS_DIR/build/arm64/KLib Reader.ipa" "$ipa"
+          echo "IPA=$ipa" >> "$GITHUB_ENV"
+          rm -rf "$RUNNER_TEMP/ipa" && mkdir "$RUNNER_TEMP/ipa"
+          unzip -q "$ipa" -d "$RUNNER_TEMP/ipa"
+          app="$RUNNER_TEMP/ipa/Payload/KLib Reader.app"
+          plutil -p "$app/Info.plist"
+          ls -la "$app"
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "io.github.codeusbravo.klibreader" ] || fail "The app has the wrong ID."
+          [ "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = "true" ] || fail "The KLib Reader folder would not show in Files."
+          [ ! -d "$app/PlugIns" ] || fail "The app contains extensions a free Apple ID should not have to sign."
+          [ -x "$app/KLib Reader" ] || fail "The app's program is missing or can't run."
+
+      - name: keep the app with this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.IPA }}
+          path: ${{ env.IPA }}
+
+      - name: build the app for the simulator
+        timeout-minutes: 60
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: cd apps/readest-app && pnpm tauri ios build --target aarch64-sim --debug
+
+      # Maestro taps through the app on the simulated iPhone (e2e/klib-ios).
+      - name: install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: try it in the iPhone simulator
+        timeout-minutes: 30
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
+        run: bash apps/readest-app/scripts/klib-ios-simulator.sh "$IOS_DIR/build/arm64-sim/KLib Reader.app" "$RUNNER_TEMP/simulator"
+
+      - name: keep the screenshots with this run
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: klib-iphone-simulator
+          path: ${{ runner.temp }}/simulator
+          if-no-files-found: ignore
+
+      - name: publish the app as a pre-release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="klib-iphone-${VERSION}-${GITHUB_RUN_NUMBER}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::Release $tag already exists. This looks like a re-run of an old build. Use Run workflow to build the latest code."
+            exit 1
+          fi
+          gh release create "$tag" "$IPA" \
+            --target "$GITHUB_SHA" \
+            --title "KLib Reader ${VERSION} (iPhone build ${GITHUB_RUN_NUMBER})" \
+            --notes "iPhone app, not signed. Install it from a PC with Sideloadly or AltStore and your own Apple ID; it can't be opened on the iPhone directly." \
+            --prerelease
+
+  iphone-try-2:
+    # Only when GitHub had no Mac for the try before; a build that failed stays failed.
+    if: ${{ !cancelled() && needs.iphone.result != 'skipped' && needs.iphone.outputs.started != 'yes' }}
+    needs: iphone
+    runs-on: xcode-27
+    timeout-minutes: 180
+    outputs: *started
+    steps: *build
+
+  iphone-try-3:
+    # Only when GitHub had no Mac for the try before; a build that failed stays failed.
+    if: ${{ !cancelled() && needs.iphone-try-2.result != 'skipped' && needs.iphone-try-2.outputs.started != 'yes' }}
+    needs: iphone-try-2
+    runs-on: macos-26
+    timeout-minutes: 180
+    outputs: *started
+    steps: *build
+
+  iphone-try-4:
+    # Only when GitHub had no Mac for the try before; a build that failed stays failed.
+    if: ${{ !cancelled() && needs.iphone-try-3.result != 'skipped' && needs.iphone-try-3.outputs.started != 'yes' }}
+    needs: iphone-try-3
+    runs-on: xcode-27
+    timeout-minutes: 180
+    outputs: *started
+    steps: *build

@@ -4,11 +4,11 @@ import { MdFolderOpen } from 'react-icons/md';
 
 import { useTranslation } from '@/hooks/useTranslation';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
-import { getFilename } from '@/utils/path';
 import { KLIB_AUDIO_EXTS } from '@/services/constants';
 import Dialog from '@/components/Dialog';
 import BoxedList from '@/components/settings/primitives/BoxedList';
 import NavigationRow from '@/components/settings/primitives/NavigationRow';
+import { folderDisplayName, folderPathLabel } from '../utils/klibFolders';
 import WatchedFoldersPane, { type WatchedFolder } from './WatchedFoldersPane';
 
 /**
@@ -400,12 +400,12 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
               'focus-visible:ring-primary/40 focus-visible:outline-hidden focus-visible:ring-2',
               picking && 'opacity-60',
             )}
-            title={directory || _('Choose a folder')}
+            title={folderPathLabel(directory) || _('Choose a folder')}
             aria-label={_('Choose a folder')}
           >
             <MdFolderOpen className='text-base-content/70 h-5 w-5 shrink-0' />
             <span className={clsx('min-w-0 flex-1 truncate', !directory && 'text-base-content/50')}>
-              {directory || _('Choose a folder')}
+              {folderPathLabel(directory) || _('Choose a folder')}
             </span>
           </button>
         </div>
@@ -587,13 +587,14 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
           <BoxedList>
             <NavigationRow
               title={_('Watched Folders')}
-              status={watchedFolders.map((f) => getFilename(f.path) || f.path).join(', ')}
+              status={watchedFolders.map((f) => folderDisplayName(f.path)).join(', ')}
               onClick={() => setView('watched')}
             />
           </BoxedList>
         )}
 
-        <div className='mt-1 flex justify-end gap-2 pb-2'>
+        {/* Always in view: on a phone the choices above are taller than the screen. */}
+        <div className='border-base-200 bg-base-100 sticky bottom-0 z-10 -mx-6 -mb-2 flex justify-end gap-2 border-t px-6 py-3'>
           <button type='button' className='btn btn-ghost btn-sm' onClick={onCancel}>
             {_('Cancel')}
           </button>

@@ -43,8 +43,9 @@ export const KLIB_READEST_VOICE_ENABLED = false;
 
 /**
  * KLIB_LINK_SCHEME: KLib's own app links (klibreader://book/<hash>, highlight
- * links in Markdown, Anki and Notion exports). The app still opens readest:// links
- * too, because Android widgets and Android Auto send those to KLib only.
+ * links in Markdown, Anki and Notion exports, Android widgets, Android Auto). The app
+ * still opens readest:// links too: widgets placed by builds 8 and older and notes
+ * exported by early builds hold them. The native code writes the scheme out itself.
  */
 export const KLIB_LINK_SCHEME = 'klibreader';
 

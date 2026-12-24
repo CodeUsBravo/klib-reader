@@ -14,6 +14,7 @@ import clsx from 'clsx';
 import { PiCheckCircle } from 'react-icons/pi';
 import { Virtuoso } from 'react-virtuoso';
 
+import { klibDuplicatesReader } from '@/app/library/utils/klibDuplicatesReader';
 import BookCover from '@/components/BookCover';
 import Dialog from '@/components/Dialog';
 import { useEnv } from '@/context/EnvContext';
@@ -26,9 +27,11 @@ import type { Book } from '@/types/book';
 import { formatBytes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
+import { folderPathLabel } from '@/app/library/utils/klibFolders';
 import { klibBookFormatLabel } from '@/services/klib/audiobooks';
 import {
   klibBaseName,
+  klibBookLocalFile,
   klibParentPath,
   tauriFsOps,
   type KLibFsOps,
@@ -109,10 +112,6 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     setProgress({ done, total });
   };
 
-  const openFile = (path: string, own?: boolean) =>
-    appService!.openFile(path, own ? 'Books' : 'None');
-  const openBook = async (book: Book) => (await appService!.loadBookContent(book)).file;
-
   const scan = async () => {
     if (!appService) return;
     scanRef.current?.abort();
@@ -123,9 +122,7 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     const found = await findKLibDuplicates(
       useLibraryStore.getState().library,
       {
-        openFile,
-        openBook,
-        getBookFileSize: (book) => appService.getBookFileSize(book),
+        ...klibDuplicatesReader(appService),
         loadNotes: async (book) => (await appService.loadBookConfig(book, settings)).booknotes,
       },
       {
@@ -199,7 +196,7 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     try {
       const { removed, failed } = await removeKLibCopies(plan, deleteFiles, {
         ops: ops ?? tauriFsOps(),
-        reader: { openFile, openBook },
+        reader: klibDuplicatesReader(appService!),
         ignoreCase,
         prepareFolder,
         getLibrary: () => useLibraryStore.getState().library,
@@ -247,9 +244,10 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
       !isTicked && group.copies.every((other) => other.id === copy.id || ticked.has(other.id));
     const [page, pages] = book.progress ?? [0, 0];
     // A picker's link or a web address says nothing of where the file is.
-    const isOwn = copy.own && copy.size !== null && (copy.extra || !book.filePath);
+    const isOwn =
+      copy.own && copy.size !== null && (copy.extra || !book.filePath || !!klibBookLocalFile(book));
     const folder = !copy.own
-      ? klibParentPath(copy.path!)
+      ? folderPathLabel(klibParentPath(copy.path!))
       : isOwn && ownFolder && appService?.isDesktopApp
         ? `${ownFolder}/${klibOwnFolderOf(copy)}`
         : null;
@@ -258,13 +256,10 @@ export const DuplicatesDialog: React.FC<DuplicatesDialogProps> = ({
     const details = [
       klibBookFormatLabel(book),
       copy.size === null ? _('Not on this device') : formatBytes(copy.size, locale),
-      copy.identical
-        ? _('Identical file')
-        : copy.extra
-          ? _('Another version')
-          : group.copies.some((other) => other.extra && other.book === book)
-            ? _('The file KLib opens')
-            : null,
+      copy.identical ? _('Identical file') : copy.extra ? _('Another version') : null,
+      copy.opened && group.copies.some((other) => other !== copy && other.book === book)
+        ? _('The file KLib opens')
+        : null,
       copy.notes && !copy.extra ? _('{{count}} notes', { count: copy.notes }) : null,
       copy.extra
         ? null

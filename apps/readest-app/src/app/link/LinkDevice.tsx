@@ -14,6 +14,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { fetchWithAuth } from '@/utils/fetch';
 import { navigateToLibrary, navigateToLogin } from '@/utils/nav';
 import ProfileHeader from '@/app/user/components/Header';
+import { KLIB_LINK_SCHEME } from '@/klib';
 
 type Status = 'idle' | 'linking' | 'linked' | 'failed';
 
@@ -94,7 +95,7 @@ export default function LinkDevice() {
               Link), so offer the app, which usually is signed in. */}
             {!inApp && (
               <a
-                href={`readest://link?code=${encodeURIComponent(code)}`}
+                href={`${KLIB_LINK_SCHEME}://link?code=${encodeURIComponent(code)}`}
                 className='btn btn-contrast'
               >
                 <IoOpenOutline className='h-5 w-5' aria-hidden='true' />

@@ -35,6 +35,11 @@ import {
 } from '@/services/sync/file/engine';
 import { downloadFont, syncFonts } from '@/services/sync/file/fonts';
 import { oldSyncFolder, syncOldFolder } from '@/services/klib/syncFolder';
+import {
+  assertSyncTurnedOn,
+  stopWhenTurnedOff,
+  stoppedByTurningOff,
+} from '@/services/klib/syncStop';
 
 /**
  * Whether a backend's transport can work at all right now. Web Google Drive
@@ -87,7 +92,8 @@ const buildEngine = async (
   const fileProvider = provider && fromOldFolder ? oldSyncFolder(provider) : provider;
   if (!fileProvider) return null;
   const store = createAppLocalStore({ appService, settings, envConfig });
-  return new FileSyncEngine(fileProvider, store);
+  // KLib Reader: turning the provider off stops the sync (services/klib/syncStop.ts).
+  return new FileSyncEngine(stopWhenTurnedOff(fileProvider, kind), store);
 };
 
 const bookFile = (connector: FileSyncBackendKind, direction: FlowDirection) =>
@@ -165,13 +171,15 @@ const syncOneBackend = async (
     console.warn('[cloudSync] sync with the old folder failed', kind, e);
   }
   const result = await engine.syncLibrary(useLibraryStore.getState().library, options);
+  // KLib Reader: turned off as it finished, a failed last write is not a failure.
+  assertSyncTurnedOn(kind);
 
   recordLibraryPass(kind, result);
   // Custom fonts ride the same pass (#7793); a font failure is not a library one.
   if (ps?.syncFonts !== false) {
     try {
       const provider = await createFileSyncProvider(kind, useSettingsStore.getState().settings);
-      if (provider) await syncFonts(envConfig, provider, strategy);
+      if (provider) await syncFonts(envConfig, stopWhenTurnedOff(provider, kind), strategy);
     } catch (e) {
       console.warn('[cloudSync] font sync failed', kind, e);
     }
@@ -242,6 +250,11 @@ export const runFileLibrarySyncPass = async (
             : result;
         }
       } catch (e) {
+        // KLib Reader: turned off partway through is a stop, not a failure.
+        if (stoppedByTurningOff(kind, e)) {
+          console.info('[cloudSync] library file sync stopped: turned off', kind);
+          continue;
+        }
         const message = e instanceof Error ? e.message : String(e);
         useFileSyncStore.getState().setLastError(kind, message);
         recordLibraryPassFailure(kind, message);

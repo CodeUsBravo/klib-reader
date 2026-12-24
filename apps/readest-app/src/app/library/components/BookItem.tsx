@@ -25,6 +25,7 @@ import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
+import { folderDisplayName, getBookFolders } from '../utils/klibFolders';
 import { getBookTags, getProgressPercentage, showsReadingProgress } from '../utils/libraryUtils';
 import ReadingProgress from './ReadingProgress';
 import BookCover from '@/components/BookCover';
@@ -98,10 +99,8 @@ const BookItem: React.FC<BookItemProps> = ({
 
   const seriesText = formatSeries(book.metadata?.series, book.metadata?.seriesIndex);
   // KLib Reader (design A): list rows show file details and a progress bar.
-  const folderName = (() => {
-    const parts = (book.filePath || '').split(/[\\/]/).filter(Boolean);
-    return parts.length > 1 ? parts[parts.length - 2] : '';
-  })();
+  const [folder] = getBookFolders(book, []);
+  const folderName = folder ? folderDisplayName(folder) : '';
   const fileDetails = [klibBookFormatLabel(book), folderName].filter(Boolean).join(' · ');
   const progressPercent = mode === 'list' ? getProgressPercentage(book) : null;
   // Synced rows may carry untrimmed or duplicate tags; show each tag once.
