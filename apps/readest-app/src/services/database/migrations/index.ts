@@ -238,18 +238,12 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
       sql: `ALTER TABLE readest_reading_speed ADD COLUMN lang text NOT NULL DEFAULT ''`,
     },
     {
-      // KLib Reader: books whose statistics were deleted or merged into another
-      // book, so the change reaches the reader's other devices.
+      // KLib Reader: books whose statistics were deleted, restored or merged
+      // into another book, so the change reaches the reader's other devices.
+      // Each mark is one StatBookMark as JSON.
       name: '2026122401_klib_statistics_marks',
       sql: `
-        CREATE TABLE IF NOT EXISTS klib_statistics_marks (
-          md5 text PRIMARY KEY,
-          changed_at integer NOT NULL,
-          deleted_at integer NOT NULL DEFAULT 0,
-          merged_into text,
-          merged_title text,
-          merged_authors text
-        );
+        CREATE TABLE IF NOT EXISTS klib_statistics_marks (mark text PRIMARY KEY);
       `,
     },
   ],

@@ -1,5 +1,11 @@
 import type { PageSpeed, PageStatEvent, StatBook, StatBookMark } from '@/types/statistics';
-import { bookOfEvent, readPageSpeed, StatisticsDb } from '@/services/statistics/statisticsDb';
+import {
+  bookOfEvent,
+  isStatBookMark,
+  placeBooks,
+  type StatPlaces,
+} from '@/services/klib/statisticsMarks';
+import { readPageSpeed, StatisticsDb } from '@/services/statistics/statisticsDb';
 import { eventDispatcher } from '@/utils/event';
 import {
   canReceive,
@@ -23,10 +29,9 @@ import { canonicalJson, fingerprint } from './stampedValues';
 export const STATISTICS_FOLDER = 'statistics';
 const MARKS_FILE = 'deleted.json';
 
-type Marks = Record<string, StatBookMark>;
 interface MarksFile {
   schemaVersion: number;
-  books: Marks;
+  marks: unknown[];
 }
 
 /** One event: page, start, seconds, pages in the book, and the speed read at. */
@@ -49,47 +54,36 @@ const monthStart = (month: string, offset = 0) => {
   return Date.UTC(year, number - 1 + offset) / 1000;
 };
 
-const isMark = (mark: unknown): mark is StatBookMark => {
-  const { changedAt, deletedAt, mergedInto } = (mark ?? {}) as Partial<StatBookMark>;
-  return (
-    Number.isFinite(changedAt) &&
-    Number.isFinite(deletedAt) &&
-    (!mergedInto || typeof mergedInto.bookMd5 === 'string')
-  );
+const without = (marks: StatBookMark[], known: StatBookMark[]): StatBookMark[] => {
+  const keys = new Set(known.map(canonicalJson));
+  return marks.filter((mark) => !keys.has(canonicalJson(mark)));
 };
-
-/** The marks of `theirs` that were made later than this side's. */
-const laterMarks = (theirs: Marks, mine: Marks): Marks =>
-  Object.fromEntries(
-    Object.entries(theirs).filter(([md5, mark]) => {
-      const own = mine[md5];
-      if (!own || mark.changedAt !== own.changedAt) return !own || mark.changedAt > own.changedAt;
-      return canonicalJson(mark) > canonicalJson(own);
-    }),
-  );
 
 /** Brings the marks in step, and returns those that hold for the files. */
 const syncMarks = async (
   pass: SyncPass,
   stats: StatisticsDb,
   files: SyncPass['files'],
-): Promise<{ marks: Marks; applied: boolean }> => {
+): Promise<{ marks: StatBookMark[]; applied: boolean }> => {
   const mine = await stats.getMarks();
   const name = pathOf(MARKS_FILE);
   const file = files.get(MARKS_FILE);
-  if (isInStep(pass, name, fingerprint(mine), file)) return { marks: mine, applied: false };
+  // A page that was open when its book was merged can have been saved since.
+  const place = async (incoming: StatBookMark[]) =>
+    canReceive(pass) && (await stats.applyMarks(incoming));
+  if (isInStep(pass, name, fingerprint(mine), file)) {
+    return { marks: mine, applied: await place([]) };
+  }
 
-  const document = await readDocument<MarksFile>(pass, name, file);
-  const theirs = Object.fromEntries(
-    Object.entries(document?.books ?? {}).filter(([, mark]) => isMark(mark)),
-  );
-  const incoming = laterMarks(theirs, mine);
-  const outgoing = laterMarks(mine, theirs);
-  const marks = { ...mine, ...incoming };
-  const applied = canReceive(pass) && Object.keys(incoming).length > 0;
-  if (applied) await stats.applyMarks(incoming);
-  if (Object.keys(outgoing).length) {
-    if (canSend(pass)) await writeDocument(pass, name, { books: { ...theirs, ...outgoing } });
+  const inFile = (await readDocument<MarksFile>(pass, name, file))?.marks;
+  const all = Array.isArray(inFile) ? inFile : [];
+  const theirs = all.filter(isStatBookMark);
+  const incoming = without(theirs, mine);
+  const outgoing = without(mine, theirs);
+  const applied = await place(incoming);
+  const marks = canReceive(pass) ? await stats.getMarks() : [...mine, ...incoming];
+  if (outgoing.length) {
+    if (canSend(pass)) await writeDocument(pass, name, { marks: [...all, ...outgoing] });
   } else if (canReceive(pass)) {
     markInStep(pass, name, fingerprint(marks), file);
   }
@@ -108,16 +102,16 @@ const mergeEvent = (a: PageStatEvent, b: PageStatEvent): PageStatEvent => {
   return { ...longer, speed };
 };
 
-const toMonth = (books: StatBook[], events: PageStatEvent[], marks: Marks): Month => {
+const toMonth = (books: StatBook[], events: PageStatEvent[], places: StatPlaces): Month => {
   const month: Month = { names: new Map(books.map((b) => [b.bookMd5, b])), events: new Map() };
   // A book others were merged into, before its own reading is in this month.
-  for (const { mergedInto } of Object.values(marks)) {
-    if (mergedInto && !month.names.has(mergedInto.bookMd5)) {
-      month.names.set(mergedInto.bookMd5, mergedInto);
+  for (const { latest } of places.groups.values()) {
+    if (latest && !month.names.has(latest.into.bookMd5)) {
+      month.names.set(latest.into.bookMd5, latest.into);
     }
   }
   for (const event of events) {
-    const bookMd5 = bookOfEvent(event, marks);
+    const bookMd5 = bookOfEvent(event, places);
     if (!bookMd5) continue;
     const placed = { ...event, bookMd5 };
     const known = month.events.get(eventKey(placed));
@@ -191,7 +185,7 @@ const syncMonth = async (
   stats: StatisticsDb,
   month: string,
   files: SyncPass['files'],
-  marks: Marks,
+  places: StatPlaces,
 ): Promise<{ received: boolean; written: boolean }> => {
   const local = await stats.getEventsForPush(monthStart(month) - 1, monthStart(month, 1));
   const document = await readDocument<MonthFile>(
@@ -199,9 +193,9 @@ const syncMonth = async (
     pathOf(`${month}.json`),
     files.get(`${month}.json`),
   );
-  const mine = toMonth(local.books, local.events, marks);
+  const mine = toMonth(local.books, local.events, places);
   const [theirBooks, theirEvents] = readMonthFile(document);
-  const theirs = toMonth(theirBooks, theirEvents, marks);
+  const theirs = toMonth(theirBooks, theirEvents, places);
   const merged = new Map(theirs.events);
   for (const [key, event] of mine.events) {
     const other = merged.get(key);
@@ -231,6 +225,7 @@ export const syncStatistics = async (pass: SyncPass): Promise<void> => {
     ? await listFolder(pass.provider, documentPath(pass, STATISTICS_FOLDER))
     : new Map();
   const { marks, applied } = await syncMarks(pass, stats, files);
+  const places = placeBooks(marks);
 
   /** What each month holds here, to tell which ones changed since the last pass. */
   const sumMonths = async () => {
@@ -254,7 +249,7 @@ export const syncStatistics = async (pass: SyncPass): Promise<void> => {
   for (const month of [...months].sort()) {
     const [name, file] = [pathOf(`${month}.json`), files.get(`${month}.json`)];
     if (isInStep(pass, name, stateOf(sums.get(month)), file)) continue;
-    const result = await syncMonth(pass, stats, month, files, marks);
+    const result = await syncMonth(pass, stats, month, files, places);
     if (result.received && canReceive(pass)) {
       received = true;
       sums = await sumMonths();
