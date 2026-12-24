@@ -18,7 +18,20 @@ are only listed when KLib pulls them in.
 
 ## Unreleased (next: 1.0.0)
 
-Made after commit `6080c78`, so not in Android build 8 and Desktop build 4.
+Nothing yet.
+
+---
+
+## Android build 9 and Desktop build 5 (0.12.26), 2026-12-24
+
+Both built without errors from `91d1250`:
+[Android run 51587793619](https://github.com/CodeUsBravo/klib-reader/actions/runs/51587793619)
+(11:45 to 12:14) and
+[desktop run 51587883048](https://github.com/CodeUsBravo/klib-reader/actions/runs/51587883048)
+(11:45 to 12:24). Downloads: `klib-android-0.12.26-9` (APK) and
+`klib-desktop-0.12.26-5` (Windows setup, .deb, .rpm, AppImage). There is no
+Android build 10: the workflow was started twice, and the second run was cancelled.
+
 Commits `f815752` "KLib: Drive sync no longer gets stuck, ReadEra reading progress,
 KLib Reader names on Android, duplicate fixes" and `91d1250`, the merge of
 [pull request 4](https://github.com/CodeUsBravo/klib-reader/pull/4) (iPhone).
@@ -147,8 +160,12 @@ KLib Reader names on Android, duplicate fixes" and `91d1250`, the merge of
 - Readest names, links and icons: every picture in the app was looked at. New tests
   check that old and new links both open, that the Android code makes no readest://
   link and that the notification icon has no colour. 20,197 unit tests pass, 0 fail
-  (37 skipped); the Windows and Linux code compiles. The Android code first compiles in the
-  next build, and widgets, Android Auto and the notification still need a phone.
+  (37 skipped). The Android and Windows-only code was compiled for the first time
+  in these builds, without errors. Widgets, Android Auto and the notification
+  still need a phone.
+- Build logs read: no new warnings in either. The APK opens both klibreader:// and
+  readest:// links, and the Windows program and Linux package carry the KLib
+  Reader name.
 - iPhone: run
   [51473991873](https://github.com/CodeUsBravo/klib-reader/actions/runs/51473991873)
   (iPhone build 10, commit `0ad2a02`) passes its five checks in the simulator, and
@@ -274,7 +291,7 @@ Windows app). "Before" is commit `f94b88c`, run the same day.
 - Google Drive sync on Android (reported 2026-12-23 on build 7): after closing the
   app during a sync, the next one sometimes does nothing, and turning Drive off
   and on again can stop it completely. Force-closing the app helps. Fixed in
-  Unreleased.
+  Android build 9.
 
 ### Checks
 
