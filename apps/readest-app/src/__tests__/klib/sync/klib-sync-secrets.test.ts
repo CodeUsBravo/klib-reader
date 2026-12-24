@@ -74,6 +74,8 @@ describe('passwords never sync', () => {
     await settle(storage, phone, pc);
 
     expect(storage.text()).not.toContain(SECRET);
+    // Nor what tells one device from another.
+    expect(storage.text()).not.toMatch(/device_?(id|name)/i);
     // What they belong to is there, without them.
     const { settings } = pc;
     expect(settings.opdsCatalogs).toMatchObject([

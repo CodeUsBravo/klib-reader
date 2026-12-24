@@ -1,6 +1,6 @@
 import type { BookConfig } from '@/types/book';
 import type { AppService } from '@/types/system';
-import { getSharedViewSettings } from '@/services/bookService';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';

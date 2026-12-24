@@ -1,4 +1,4 @@
-import { getSharedViewSettings } from '@/services/bookService';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
 import { readUsableLook, withLook } from '@/services/klib/sync/bookLooks';
 import { Book } from '@/types/book';
 import { AppService, BaseDir } from '@/types/system';

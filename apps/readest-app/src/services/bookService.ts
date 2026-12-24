@@ -3,13 +3,11 @@ import { FileSystem, AppPlatform, AppService, BaseDir, OsPlatform } from '@/type
 import {
   Book,
   BookConfig,
-  ViewSettings,
   BookContent,
   BookFormat,
   BookLookupIndex,
   BookNote,
   PairedAudiobook,
-  FIXED_LAYOUT_FORMATS,
   ImportBookOptions,
 } from '@/types/book';
 import {
@@ -23,7 +21,10 @@ import {
   formatAuthors,
   getPrimaryLanguage,
   getMetadataHash,
+  getStableBookHash,
   getStableMetadataHash,
+  hasVolatileIdentifiers,
+  isFilenameSalted,
   parseSeriesPosition,
   getBookDocPageCount,
 } from '@/utils/book';
@@ -38,12 +39,9 @@ import { tryNativeParseEpub } from '@/utils/tauriEpubBridge';
 import { tryNativeParseMobi } from '@/utils/tauriMobiBridge';
 import { tryNativeParsePdf } from '@/utils/tauriPdfBridge';
 import { isPseStreamFileName, openPseStreamBook, parsePseStreamFileName } from './opds/pseStream';
-import {
-  DEFAULT_BOOK_SEARCH_CONFIG,
-  DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS,
-  LIBRARY_IMPORT_EXTS,
-} from './constants';
+import { DEFAULT_BOOK_SEARCH_CONFIG, LIBRARY_IMPORT_EXTS } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
 import { ClosableFile } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
@@ -56,41 +54,6 @@ import {
   resolveBookContentSource,
   type BookFileContentSource,
 } from './bookContent';
-
-/**
- * Formats whose metaHash is salted with the import filename, because their
- * metadata often doesn't tell files apart: PDF boilerplate like "PowerPoint
- * Presentation" (issue #5411), and HTML chapters a web-novel downloader saves
- * one per file under the book's title and author (issue #7313). A library row
- * no longer knows its import filename, so the salted hash is never recomputed.
- * Keep in sync with FILENAME_SALTED in readest.koplugin/readest_syncconfig.lua.
- */
-function isFilenameSalted(format: Book['format']) {
-  return format === 'PDF' || format === 'HTML';
-}
-
-/**
- * Whether a bare UUID identifier of this format can be dropped from the
- * import-time dedup key (issue #5959).
- *
- * Filename-salted formats are left out: their identity is deliberately scoped
- * to the filename.
- * FB2/FBZ are left out: their document-info id is a GUID minted once for the
- * document and kept across revisions, so it is what tells two FB2s of the
- * same title apart (issue #7150).
- */
-function hasVolatileIdentifiers(format: Book['format']) {
-  return !isFilenameSalted(format) && format !== 'FB2' && format !== 'FBZ';
-}
-
-/**
- * Import-time fallback key for a book already in the library, or undefined when
- * its `metaHash` is already stable across re-exports (issue #5959).
- */
-export function getStableBookHash(book: Book) {
-  if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
-  return getStableMetadataHash(book.metadata);
-}
 
 export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): BookLookupIndex {
   const byHash = new Map<string, Book>();
@@ -1379,15 +1342,6 @@ export async function resolveNativeBookFilePath(
     return null;
   }
 }
-
-/** The view settings a book has where it has none of its own. */
-export const getSharedViewSettings = (
-  book: Pick<Book, 'format'>,
-  settings: SystemSettings,
-): ViewSettings => ({
-  ...settings.globalViewSettings,
-  ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
-});
 
 export async function loadBookConfig(
   fs: FileSystem,

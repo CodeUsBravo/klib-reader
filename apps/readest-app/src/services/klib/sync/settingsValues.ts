@@ -4,6 +4,8 @@ import {
   BACKUP_SETTINGS_BLACKLIST,
   BACKUP_SETTINGS_CREDENTIAL_FIELDS,
 } from '@/services/backupSettingsPaths';
+import { DEFAULT_DICTIONARY_SETTINGS } from '@/services/dictionaries/defaults';
+import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { uniqueId } from '@/utils/misc';
 import type { StampedValue } from './stampedValues';
 
@@ -54,9 +56,10 @@ const LEFT_OUT = new Set<string>([
 ]);
 
 /** Never sent, wherever it is: in a list's entry or in a setting added later. */
-const SECRET = /password|secret|api_?key|userkey|cipher|pincode|customheaders|oauth|token$/i;
+const SECRET =
+  /password|secret|(api|access)_?key|userkey|username|cipher|pincode|customheaders|oauth|token$/i;
 /** Bookkeeping of one device, wherever it is. */
-const BOOKKEEPING = /^(lastSync|lastLibrarySync|deviceId$|deviceName$|providerSelectedAt$)/;
+const BOOKKEEPING = /^(lastSync|lastLibrarySync|providerSelectedAt$)|device(Id|Name)$/i;
 
 const isLeftOut = (path: string, key: string): boolean =>
   LEFT_OUT.has(path) || SECRET.test(key) || BOOKKEEPING.test(key);
@@ -173,6 +176,27 @@ const STORED_DEFAULTS: Record<string, string> = {
 /** Begins the path of a preference kept outside settings.json. */
 export const STORED_PREFIX = 'stored/';
 
+const DICTIONARY_ORDER = 'dictionarySettings.providerOrder';
+const DEFAULT_ORDER = DEFAULT_DICTIONARY_SETTINGS.providerOrder;
+const completeOrder = (order: readonly string[]) => [
+  ...order,
+  ...DEFAULT_ORDER.filter((id) => !order.includes(id)),
+];
+/** A new device starts with these two, and the app adds the rest after them. */
+const FIRST_ORDER = completeOrder([
+  BUILTIN_PROVIDER_IDS.wiktionary,
+  BUILTIN_PROVIDER_IDS.wikipedia,
+]);
+
+/** The dictionaries' order, reading the same however the app itself wrote it. */
+const readDictionaryOrder = (value: unknown): unknown => {
+  if (!Array.isArray(value)) return value;
+  const order = completeOrder(value);
+  return FIRST_ORDER.every((id, i) => order[i] === id) && order.length === FIRST_ORDER.length
+    ? DEFAULT_ORDER
+    : order;
+};
+
 type PlainObject = Record<string, unknown>;
 const isPlainObject = (value: unknown): value is PlainObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -274,7 +298,8 @@ export const readSettingsValues = (
       } else if (isPlainObject(value)) {
         walk(value, path);
       } else {
-        values.set(WINDOW_LAYOUT.has(path) ? `${path}@${form}` : path, withoutSecrets(value));
+        const synced = path === DICTIONARY_ORDER ? readDictionaryOrder(value) : value;
+        values.set(WINDOW_LAYOUT.has(path) ? `${path}@${form}` : path, withoutSecrets(synced));
       }
     }
   };

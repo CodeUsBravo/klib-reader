@@ -1,5 +1,5 @@
 import type { Book, BookConfig, BookNote } from '@/types/book';
-import { getStableBookHash } from '@/services/bookService';
+import { getStableBookHash } from '@/utils/book';
 import type { FileSyncEngine } from '@/services/sync/file/engine';
 import type { LocalStore } from '@/services/sync/file/localStore';
 import {

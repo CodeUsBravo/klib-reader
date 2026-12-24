@@ -41,6 +41,7 @@ import * as LibrarySvc from './libraryService';
 import * as Settings from './settingsService';
 import { importArchiveBooks, rememberArchivePath, unpackArchiveForImport } from './klib/archives';
 import { importKLibAudiobook, isKLibAudioName } from './klib/audiobooks';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
 import { forgetBookLook, noteBookLook, withSyncedLook } from './klib/sync/bookLooks';
 import { noteSettings } from './klib/sync/settingsTimes';
 import {
@@ -711,7 +712,7 @@ export abstract class BaseAppService implements AppService {
     // KLib Reader: dated before it is written, so a look the reader just chose
     // never loses to the one before it.
     if (settings) {
-      await noteBookLook(this, book.hash, config, BookSvc.getSharedViewSettings(book, settings));
+      await noteBookLook(this, book.hash, config, getSharedViewSettings(book, settings));
     }
     return BookSvc.saveBookConfig(this.fs, book, config, settings);
   }

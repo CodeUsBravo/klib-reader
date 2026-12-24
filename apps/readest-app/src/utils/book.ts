@@ -723,3 +723,38 @@ export const getStableMetadataHash = (metadata: BookMetadata) => {
   }
   return;
 };
+
+/**
+ * Formats whose metaHash is salted with the import filename, because their
+ * metadata often doesn't tell files apart: PDF boilerplate like "PowerPoint
+ * Presentation" (issue #5411), and HTML chapters a web-novel downloader saves
+ * one per file under the book's title and author (issue #7313). A library row
+ * no longer knows its import filename, so the salted hash is never recomputed.
+ * Keep in sync with FILENAME_SALTED in readest.koplugin/readest_syncconfig.lua.
+ */
+export function isFilenameSalted(format: Book['format']) {
+  return format === 'PDF' || format === 'HTML';
+}
+
+/**
+ * Whether a bare UUID identifier of this format can be dropped from the
+ * import-time dedup key (issue #5959).
+ *
+ * Filename-salted formats are left out: their identity is deliberately scoped
+ * to the filename.
+ * FB2/FBZ are left out: their document-info id is a GUID minted once for the
+ * document and kept across revisions, so it is what tells two FB2s of the
+ * same title apart (issue #7150).
+ */
+export function hasVolatileIdentifiers(format: Book['format']) {
+  return !isFilenameSalted(format) && format !== 'FB2' && format !== 'FBZ';
+}
+
+/**
+ * Import-time fallback key for a book already in the library, or undefined when
+ * its `metaHash` is already stable across re-exports (issue #5959).
+ */
+export function getStableBookHash(book: Book) {
+  if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
+  return getStableMetadataHash(book.metadata);
+}

@@ -1,5 +1,6 @@
 import { readdir, rm } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { DEFAULT_DICTIONARY_SETTINGS } from '@/services/dictionaries/defaults';
 import type { SystemSettings } from '@/types/settings';
 import { MemoryStorage } from './memoryStorage';
 import { removeDevices, settle, TestDevice } from './testDevice';
@@ -57,6 +58,28 @@ describe('settings between two devices', () => {
     expect(pc.settings.globalViewSettings.lineHeight).toBe(1.7);
     expect(pc.settings.globalViewSettings.uiLanguage).toBe('pt');
     expect(pc.settings.libraryViewMode).toBe('grid');
+  });
+
+  test('a new device has nothing to send, also once the app filled in its dictionaries', async () => {
+    const sent = () =>
+      storage.text().includes('settings.json')
+        ? Object.keys(storage.json<{ values: object }>('settings.json').values)
+        : [];
+    await pc.sync(storage);
+    expect(sent()).toEqual([]);
+    // What loading the dictionaries makes of the order a new device starts with.
+    const { providerOrder } = pc.settings.dictionarySettings;
+    const missing = DEFAULT_DICTIONARY_SETTINGS.providerOrder.filter(
+      (id) => !providerOrder.includes(id),
+    );
+    expect(missing).not.toEqual([]);
+    const dictionarySettings = {
+      ...DEFAULT_DICTIONARY_SETTINGS,
+      providerOrder: [...providerOrder, ...missing],
+    };
+    await pc.change({ dictionarySettings });
+    await pc.sync(storage);
+    expect(sent()).toEqual([]);
   });
 
   test('settings changed before the update sync, and give way to dated ones', async () => {

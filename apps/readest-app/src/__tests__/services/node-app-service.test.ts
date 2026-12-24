@@ -35,7 +35,9 @@ describe('NodeAppService', () => {
   });
 
   afterEach(async () => {
-    await fsp.rm(tmpDir, { recursive: true, force: true });
+    // KLib Reader notes when the settings changed without holding the app up:
+    // that file can still arrive while the folder goes.
+    await fsp.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
   });
 
   it('should copy files from absolute path', async () => {
