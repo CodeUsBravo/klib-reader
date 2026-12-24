@@ -51,6 +51,11 @@ export interface LocalStore {
   /** Persist refreshed metadata for a book already in the local library. */
   updateBookMetadata(book: Book): Promise<void>;
   /**
+   * KLib Reader: the same for many books, in one library write. The rows were
+   * worked out over a whole pass: what the live rows got since then stays.
+   */
+  updateBookRows?(books: Book[]): Promise<void>;
+  /**
    * Record that these books' files are present on the remote (`uploadedAt`), in
    * one library write — the engine can confirm many books in a single run.
    *

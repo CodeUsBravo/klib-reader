@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 // Readest's accounts and paid plans, which KLib Reader turns off (src/klib.ts).
+// KLib Reader: what syncs besides the books has its own tests (klib/sync).
+vi.mock('@/services/klib/sync/afterLibrarySync', () => ({ syncTheRest: async () => {} }));
+
 vi.mock('@/klib', async (orig) => ({
   ...(await orig<typeof import('@/klib')>()),
   KLIB_ACCOUNTS_ENABLED: true,

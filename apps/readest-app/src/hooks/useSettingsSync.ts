@@ -1,15 +1,8 @@
 import { useEffect } from 'react';
 import { useEnv } from '@/context/EnvContext';
-import { useABSServerStore } from '@/store/absServerStore';
-import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
-import { useCustomFontStore } from '@/store/customFontStore';
-import { useCustomOPDSStore } from '@/store/customOPDSStore';
-import { useCustomTextureStore } from '@/store/customTextureStore';
-import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
-import { useCustomTTSStore } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { resetFileSyncProviderCache } from '@/services/sync/file/providerRegistry';
-import type { SystemSettings } from '@/types/settings';
+import { followSettingsLists, followViewSettings } from '@/helpers/followSettings';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
 
 /**
@@ -42,29 +35,8 @@ export const useSettingsSync = () => {
           // tokens, so build them again from the keychain.
           if (payload.cloudSyncProviders) resetFileSyncProviderCache();
           setSettings(merged);
-          // These stores save their own copy of a list back whole: reload the
-          // ones whose list changed (#8548). The merge keeps unchanged lists.
-          const changed = (key: keyof SystemSettings) => merged[key] !== settings[key];
-          // First the stores that only copy their list, so none is left stale
-          // while the font, texture and dictionary reloads read files.
-          if (changed('opdsCatalogs')) {
-            await useCustomOPDSStore.getState().loadCustomOPDSCatalogs(envConfig);
-          }
-          if (changed('absServers')) await useABSServerStore.getState().loadABSServers(envConfig);
-          if (changed('customTranslators') || changed('translationPrompts')) {
-            await useCustomTranslatorStore.getState().loadCustomTranslators(envConfig);
-          }
-          if (changed('customTTSServices')) {
-            await useCustomTTSStore.getState().loadCustomTTSServices(envConfig);
-          }
-          if (changed('customDictionaries') || changed('dictionarySettings')) {
-            await useCustomDictionaryStore.getState().loadCustomDictionaries(envConfig);
-          }
-          if (changed('customFonts'))
-            await useCustomFontStore.getState().loadCustomFonts(envConfig);
-          if (changed('customTextures')) {
-            await useCustomTextureStore.getState().loadCustomTextures(envConfig);
-          }
+          followViewSettings(settings, merged);
+          await followSettingsLists(envConfig, settings, merged);
         })
         .catch((err) => console.warn('Failed to adopt settings saved by another window', err));
     });

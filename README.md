@@ -140,7 +140,7 @@ KLib has no accounts, no analytics and no server of its own. Your library stays 
 | **S3 storage** | Works with S3-compatible storage, such as Cloudflare R2, AWS S3 or MinIO. |
 | **Google Drive** | Only the owner of this project can sign in for now. In your own build, put your own Google client ID in [`klib.ts`](./apps/readest-app/src/klib.ts). |
 
-Reading positions, highlights and notes are synced. Turn on **Upload Book Files** to sync the books too.
+Everything you have in KLib is synced: reading positions, highlights, notes, shelves, settings, saved words and reading statistics. Passwords, sign-ins and folder locations stay on each device. Turn on **Upload Book Files** to sync the books and their paired recordings too.
 
 KLib goes online only for things like sync, translation, online voices, dictionary lookups, catalogs, and downloading fonts or voices.
 

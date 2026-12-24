@@ -41,6 +41,15 @@ import * as LibrarySvc from './libraryService';
 import * as Settings from './settingsService';
 import { importArchiveBooks, rememberArchivePath, unpackArchiveForImport } from './klib/archives';
 import { importKLibAudiobook, isKLibAudioName } from './klib/audiobooks';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
+import {
+  forgetBookLook,
+  markLookRead,
+  noteBookLook,
+  parseConfig,
+  withSyncedLook,
+} from './klib/sync/bookLooks';
+import { noteSettings } from './klib/sync/settingsTimes';
 import {
   loadFeeds as loadFeedsFromDisk,
   saveFeeds as saveFeedsToDisk,
@@ -292,13 +301,20 @@ export abstract class BaseAppService implements AppService {
     return Settings.getDefaultViewSettings(this.settingsCtx);
   }
 
+  getDefaultSettings(): Partial<SystemSettings> {
+    return Settings.getDefaultSettings(this.settingsCtx);
+  }
+
   async loadSettings(): Promise<SystemSettings> {
     const settings = await Settings.loadSettings(this.settingsCtx);
     this.localBooksDir = settings.localBooksDir;
+    void noteSettings(this, settings, { loaded: true });
     return settings;
   }
 
   async saveSettings(settings: SystemSettings): Promise<void> {
+    // Dates what the reader changed, for the sync with their other devices.
+    void noteSettings(this, settings);
     await Settings.saveSettings(this.fs, settings);
     // Other windows re-read settings.json, so one that loaded earlier doesn't
     // write its stale copy back over this save (#4580, #8532).
@@ -497,6 +513,11 @@ export abstract class BaseAppService implements AppService {
     // deletes keep it, as they keep the book's progress and notes.
     if (deleteAction === 'purge') {
       try {
+        await forgetBookLook(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to forget the look of a purged book', err);
+      }
+      try {
         // A book closed while its X-Ray updates keeps updating, here or in
         // its own reader window.
         const { purgeBookXRay } = await import('@/services/xray/xrayService');
@@ -684,7 +705,12 @@ export abstract class BaseAppService implements AppService {
   }
 
   async loadBookConfig(book: Book, settings: SystemSettings): Promise<BookConfig> {
-    return BookSvc.loadBookConfig(this.fs, book, settings);
+    let file = '{}';
+    const config = await BookSvc.loadBookConfig(this.fs, book, settings, async (json) => {
+      file = await withSyncedLook(this, book.hash, json);
+      return file;
+    });
+    return markLookRead(config, getSharedViewSettings(book, settings), parseConfig(file) ?? {});
   }
 
   async fetchBookDetails(book: Book) {
@@ -692,6 +718,11 @@ export abstract class BaseAppService implements AppService {
   }
 
   async saveBookConfig(book: Book, config: BookConfig, settings?: SystemSettings) {
+    // KLib Reader: dated before it is written, so a look the reader just chose
+    // never loses to the one before it.
+    if (settings) {
+      await noteBookLook(this, book.hash, config, getSharedViewSettings(book, settings));
+    }
     return BookSvc.saveBookConfig(this.fs, book, config, settings);
   }
 

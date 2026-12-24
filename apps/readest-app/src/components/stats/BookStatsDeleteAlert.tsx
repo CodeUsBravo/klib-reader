@@ -5,7 +5,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
 import type { StatBook } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
-import { loadStatsSync, useStatsSynced } from './bookStatsEntries';
+import { loadStatsSync, useStatsAccount, useStatsSynced } from './bookStatsEntries';
 
 interface BookStatsDeleteAlertProps {
   db: StatisticsDb;
@@ -26,11 +26,12 @@ const BookStatsDeleteAlert: React.FC<BookStatsDeleteAlertProps> = ({
   onDone,
 }) => {
   const _ = useTranslation();
+  const account = useStatsAccount();
   const synced = useStatsSynced();
 
   const handleConfirm = async () => {
     try {
-      const { sync, client } = await loadStatsSync(synced);
+      const { sync, client } = await loadStatsSync(account);
       await sync.deleteBookStats(db, client, books);
       onDone();
     } catch (err) {

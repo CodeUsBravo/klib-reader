@@ -272,6 +272,29 @@ describe('useFileSync across multiple backends (#5062)', () => {
     );
   });
 
+  // KLib Reader: next to older settings, a value the book follows is saved as its own.
+  test('saves the book with the settings that came in while a pull is in flight', async () => {
+    routing.backends = ['webdav'];
+    const request = Promise.withResolvers<RemoteBookConfig>();
+    readBookConfig.mockReturnValueOnce(request.promise);
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+
+    settingsState.settings = {
+      ...settingsState.settings,
+      globalViewSettings: { defaultFontSize: 27 },
+    } as SystemSettings;
+    request.resolve(remoteConfig({ updatedAt: 2, location: 'from-webdav', booknotes: [] }));
+
+    await waitFor(() => expect(saveConfigMock).toHaveBeenCalledTimes(1));
+    expect(saveConfigMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'h1-view1',
+      expect.anything(),
+      expect.objectContaining({ globalViewSettings: { defaultFontSize: 27 } }),
+    );
+  });
+
   test('preserves a deleted highlight while the sync timestamp is being saved', async () => {
     routing.backends = ['webdav'];
     bookDataState.config = { ...bookDataState.config, booknotes: [noteA] };

@@ -593,7 +593,12 @@ export const useFileSync = (bookKey: string) => {
       }
     }
     const latest = getConfig(bookKey);
-    if (latest) await saveConfig(envConfig, bookKey, latest, settings);
+    // KLib Reader: with the settings as they are now, which can have come in
+    // since the pull began. Next to older ones, a value the book follows would
+    // be saved as its own.
+    if (latest) {
+      await saveConfig(envConfig, bookKey, latest, useSettingsStore.getState().settings);
+    }
     return true;
   }, [
     isReady,
@@ -611,7 +616,6 @@ export const useFileSync = (bookKey: string) => {
     sliceFor,
     updateLastSyncedAt,
     envConfig,
-    settings,
     handleSyncError,
     _,
   ]);

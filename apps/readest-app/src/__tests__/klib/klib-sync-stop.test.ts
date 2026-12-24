@@ -49,6 +49,7 @@ vi.mock('@/services/klib/syncFolder', () => ({
   oldSyncFolder: () => undefined,
   syncOldFolder: async () => {},
 }));
+vi.mock('@/services/klib/sync/afterLibrarySync', () => ({ syncTheRest: async () => {} }));
 vi.mock('@/services/sync/file/fonts', () => ({
   syncFonts: async () => {},
   downloadFont: async () => false,

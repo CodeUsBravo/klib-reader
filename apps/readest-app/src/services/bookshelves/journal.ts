@@ -128,6 +128,16 @@ export const acknowledgeBookshelfOperation = (ack: ReplicaRow) => {
       JSON.stringify({ ...current, fields_jsonb: fields, deleted_at_ts: deleted }),
     );
 };
+/**
+ * KLib Reader: shelves that went to the reader's own storage are published too,
+ * so deleting one leaves a mark that reaches the other devices.
+ */
+export const markBookshelvesPublished = (rows: BookshelfReplicaRow[]) => {
+  for (const { localOnly, replica_id } of rows) {
+    if (localOnly && !localStorage.getItem(publicationKey(replica_id)))
+      localStorage.setItem(publicationKey(replica_id), 'klib-sync');
+  }
+};
 /** Anonymous edits bind once, keeping their original logical timestamps. */
 export const bindBookshelfOperation = (row: BookshelfReplicaRow, userId: string): ReplicaRow => {
   if (row.user_id || !userId) return row;

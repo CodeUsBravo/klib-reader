@@ -211,6 +211,42 @@ describe('createAppLocalStore — library hydration (data-loss guard)', () => {
     expect(useLibraryStore.getState().visibleLibrary.map((b) => b.hash)).toEqual(['b']);
   });
 
+  test('updateBookRows writes many rows at once and keeps what was read meanwhile', async () => {
+    useLibraryStore
+      .getState()
+      .setLibrary([
+        makeBook('a', { coverImageUrl: 'blob:a' }),
+        makeBook('b', { updatedAt: 20, progress: [30, 100] }),
+        makeBook('c', { updatedAt: 20, deletedAt: 20 }),
+      ]);
+    await makeStore().updateBookRows!([
+      makeBook('a', { updatedAt: 9, progress: [10, 100] }),
+      makeBook('b', {
+        updatedAt: 9,
+        progress: [10, 100],
+        readingStatus: 'reading',
+        readingStatusUpdatedAt: 9,
+      }),
+      makeBook('c', { updatedAt: 9 }),
+      makeBook('gone', { updatedAt: 9 }),
+    ]);
+
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+    const [a, b, c, ...others] = savedLibrary!;
+    expect(a).toMatchObject({ progress: [10, 100], coverImageUrl: 'blob:a' });
+    expect(b).toMatchObject({ progress: [30, 100], updatedAt: 20, readingStatus: 'reading' });
+    expect(c!.deletedAt).toBe(20);
+    expect(others).toEqual([]);
+  });
+
+  test('updateBookRows renews the picture of a book with a newer cover', async () => {
+    vi.mocked(appService.generateCoverImageUrl).mockResolvedValue('blob:new');
+    useLibraryStore.getState().setLibrary([makeBook('a', { coverImageUrl: 'blob:old' })]);
+    await makeStore().updateBookRows!([makeBook('a', { updatedAt: 9, coverUpdatedAt: 9 })]);
+
+    expect(savedLibrary![0]!.coverImageUrl).toBe('blob:new');
+  });
+
   test('markBooksUploaded stamps the live rows, not the engine snapshot (#5084)', async () => {
     // The engine captured `a` at the start of a long run; meanwhile the user
     // read it and saved progress. The stamp must not roll that back.

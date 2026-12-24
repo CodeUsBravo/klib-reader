@@ -11,6 +11,7 @@ import { useFileSyncStore } from '@/store/fileSyncStore';
 import { eventDispatcher } from '@/utils/event';
 import { formatSyncFailure } from '@/services/sync/file/syncResult';
 import { FileSyncEngine, type SyncLibraryOptions } from '@/services/sync/file/engine';
+import { syncTheRest } from '@/services/klib/sync/afterLibrarySync';
 import { syncOldFolder } from '@/services/klib/syncFolder';
 import {
   assertSyncTurnedOn,
@@ -33,6 +34,7 @@ export interface FileSyncFormSettings {
   enabled?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  syncTextSize?: boolean;
   fullSync?: boolean;
   strategy?: KOSyncStrategy;
   deviceId?: string;
@@ -104,6 +106,7 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
 
   const handleToggleSyncBooks = () => persist({ syncBooks: !(stored.syncBooks ?? false) });
   const handleToggleSyncFonts = () => persist({ syncFonts: !(stored.syncFonts ?? true) });
+  const handleToggleSyncTextSize = () => persist({ syncTextSize: !(stored.syncTextSize ?? true) });
   const handleToggleFullSync = () => persist({ fullSync: !(stored.fullSync ?? false) });
   const handleStrategyChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     await persist({ strategy: e.target.value as KOSyncStrategy });
@@ -190,6 +193,9 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
           console.warn('[cloudSync] font sync failed', kind, e),
         );
       }
+      // KLib Reader: settings, shelves, words, statistics and the rest.
+      updateProgress(kind, _('Syncing…'));
+      await syncTheRest(envConfig, kind, result, { strategy, fullSync: !!options.fullSync });
       const failure = formatSyncFailure(result, _);
       setLastError(kind, failure);
       if (!failure) {
@@ -212,7 +218,11 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
   };
 
   return (
-    <BoxedList>
+    <BoxedList
+      description={_(
+        'Everything in KLib syncs, except passwords, sign-ins and folder locations, which stay on each device.',
+      )}
+    >
       <SettingsSwitchRow
         label={_('Upload Book Files')}
         description={_('Uploads book files to your other devices')}
@@ -224,6 +234,12 @@ const FileSyncForm: React.FC<FileSyncFormProps> = ({
         description={_('Syncs custom font files with this provider')}
         checked={stored.syncFonts ?? true}
         onChange={handleToggleSyncFonts}
+      />
+      <SettingsSwitchRow
+        label={_('Sync Font Size and Margins')}
+        description={_('When off, this device keeps its own')}
+        checked={stored.syncTextSize ?? true}
+        onChange={handleToggleSyncTextSize}
       />
       <SettingsSwitchRow
         label={_('Full Sync')}

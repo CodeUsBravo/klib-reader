@@ -371,9 +371,10 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   };
 
   const closeBooks = async (keepTTSAlive: boolean) => {
-    const currentSettings = useSettingsStore.getState().settings;
     await Promise.all(bookKeys.map((key) => saveConfigAndCloseBook(key, keepTTSAlive)));
-    await saveSettings(envConfig, currentSettings);
+    // KLib Reader: read after the wait, or settings that another device sent
+    // meanwhile would be changed back, on every device.
+    await saveSettings(envConfig, useSettingsStore.getState().settings);
   };
 
   const handleCloseReaderToLibrary = async (event: CustomEvent): Promise<void> => {

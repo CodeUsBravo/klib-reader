@@ -96,6 +96,8 @@ interface ThemeState {
   setScopedThemeColor: (scope: ThemeScope, color: string) => void;
   getScopedTheme: (scope: ThemeScope) => { themeMode: ThemeMode; themeColor: string };
   resetThemeScopes: () => void;
+  /** KLib Reader: takes the stored themes over again, after the sync wrote them. */
+  loadStoredTheme: () => void;
   /** Paints the browser chrome in `color`; with no argument, re-resolves the last one. */
   updateAppTheme: (color?: keyof Palette) => void;
   saveCustomTheme: (
@@ -433,6 +435,18 @@ export const useThemeStore = create<ThemeState>((set, get) => {
           readerThemeColor: 'default',
           libraryThemeMode: null,
           libraryThemeColor: null,
+        },
+        true,
+      );
+      syncAmbientLightSubscription(activeMode);
+    },
+    loadStoredTheme: () => {
+      const activeMode = applyActiveScope(
+        {
+          readerThemeMode: getInitialThemeMode(),
+          readerThemeColor: getInitialThemeColor(),
+          libraryThemeMode: getInitialLibraryThemeMode(),
+          libraryThemeColor: getInitialLibraryThemeColor(),
         },
         true,
       );

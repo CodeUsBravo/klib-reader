@@ -24,6 +24,31 @@ export interface StatBook {
   deletedAt?: number;
 }
 
+/**
+ * KLib Reader: something done to a book's statistics as a whole. All marks of
+ * all devices are kept, none replaces another; services/klib/statisticsMarks.ts
+ * tells what they add up to.
+ */
+export type StatBookMark = {
+  bookMd5: string;
+  /** Epoch ms, and later than every mark known where it was made. */
+  changedAt: number;
+} & (
+  | {
+      kind: 'merged';
+      into: StatBook;
+      /** Unix seconds: it covers the events that started before this. */
+      before: number;
+    }
+  | {
+      kind: 'deleted';
+      before: number;
+      /** How many merges had gone into the book, and its group, by then. */
+      merges: number;
+    }
+  | { kind: 'restored' }
+);
+
 /** One book's totals, as listed for managing statistics (a type, so it is a DatabaseRow). */
 export type BookStats = {
   md5: string;

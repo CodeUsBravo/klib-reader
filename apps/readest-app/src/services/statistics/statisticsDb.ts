@@ -8,9 +8,19 @@ import type {
   ReadingSpeed,
   ReadingSpeedSample,
   StatBook,
+  StatBookMark,
 } from '@/types/statistics';
 import type { BookQuarterHourDuration } from './readingStats';
 import type { BookReadingSpeed, ReadingSpeedQuarter } from './readingSpeedStats';
+import {
+  bookOfEvent,
+  countMerges,
+  leftBefore,
+  mergedBookOf,
+  mergedInto,
+  placeBooks,
+} from '@/services/klib/statisticsMarks';
+import { canonicalJson, editTime } from '@/services/klib/sync/stampedValues';
 
 interface BookRow extends DatabaseRow {
   id: number;
@@ -61,6 +71,13 @@ export const readPageSpeed = (ext: unknown): PageSpeed[] | undefined => {
 
 const speedOf = (ext: unknown) =>
   typeof ext === 'string' ? readPageSpeed(JSON.parse(ext)) : undefined;
+
+/** KLib Reader: what is done now covers every event that has started (Unix seconds). */
+const startedByNow = () => Math.floor(Date.now() / 1000) + 1;
+
+/** KLib Reader: when the next mark is made: after all others, whatever their devices' clocks said. */
+const nextChange = (marks: StatBookMark[]): number =>
+  marks.reduce((time, { changedAt }) => editTime(changedAt, time), Date.now());
 
 /**
  * Per-tab singleton open promise. OPFS permits only ONE access handle per file
@@ -360,17 +377,22 @@ export class StatisticsDb {
    * record). Unlike `upsertBook`, this NEVER overwrites an existing real title
    * with the hash placeholder — the real record, arriving in any page, wins.
    */
-  private async ensureBookId(bookMd5: string): Promise<number> {
+  private async ensureBookId(
+    bookMd5: string,
+    names: Pick<StatBook, 'title' | 'authors'> = { title: bookMd5, authors: '' },
+  ): Promise<number> {
     const existing = await this.db.select<BookRow>(`SELECT id FROM book WHERE md5 = ? LIMIT 1`, [
       bookMd5,
     ]);
     if (existing[0]) return existing[0].id;
-    return this.upsertBook({ bookMd5, title: bookMd5, authors: '' });
+    return this.upsertBook({ bookMd5, title: names.title, authors: names.authors });
   }
 
   /** Events with start_time > cursor, joined to their md5, for pushing. */
   async getEventsForPush(
     sinceStartTime: number,
+    /** Only events that started before this. */
+    before = Number.MAX_SAFE_INTEGER,
   ): Promise<{ events: PageStatEvent[]; books: StatBook[] }> {
     // Under the write lock: an event and its speed are saved in two statements,
     // and a push that read the event alone would move its cursor past the speed.
@@ -382,9 +404,9 @@ export class StatisticsDb {
        FROM page_stat_data p JOIN book b ON b.id = p.id_book
        LEFT JOIN readest_page_ext x
          ON x.book_hash = b.md5 AND x.page = p.page AND x.start_time = p.start_time
-       WHERE p.start_time > ?
+       WHERE p.start_time > ? AND p.start_time < ?
        ORDER BY p.start_time ASC`,
-        [sinceStartTime],
+        [sinceStartTime, before],
       ),
     );
     const events: PageStatEvent[] = rows.map((r) => ({
@@ -426,6 +448,18 @@ export class StatisticsDb {
     }
   }
 
+  private async transaction<T>(work: () => Promise<T>): Promise<T> {
+    await this.db.execute('BEGIN');
+    try {
+      const result = await work();
+      await this.db.execute('COMMIT');
+      return result;
+    } catch (err) {
+      await this.db.execute('ROLLBACK');
+      throw err;
+    }
+  }
+
   /** Per-book totals, most recently read first; only `md5` when given. */
   async getBookStats(md5?: string): Promise<BookStats[]> {
     return this.db.select<BookStats>(
@@ -441,7 +475,15 @@ export class StatisticsDb {
 
   /** Delete every page event of a book, and its book row. */
   async deleteBook(md5: string): Promise<void> {
-    await this.exclusive(() => this.deleteEventsBefore(md5, Number.MAX_SAFE_INTEGER));
+    await this.exclusive(async () => {
+      await this.deleteEventsBefore(md5, Number.MAX_SAFE_INTEGER);
+      const marks = await this.selectMarks();
+      const merges = countMerges(placeBooks(marks).groups, md5);
+      const changedAt = nextChange(marks);
+      await this.addMarks([
+        { kind: 'deleted', bookMd5: md5, changedAt, before: startedByNow(), merges },
+      ]);
+    });
   }
 
   /** Every page event of a book with its speed, oldest first. */
@@ -469,10 +511,6 @@ export class StatisticsDb {
   }
 
   /**
-   * Move every event of `source` onto `target` (a key both hold keeps the
-   * longer duration), then delete `source`.
-   */
-  /**
    * Record a book's page events and refresh its totals, after any merge,
    * deletion or pull in progress: run between them, the events could go to a
    * row that is then deleted, or be deleted without being merged.
@@ -488,32 +526,33 @@ export class StatisticsDb {
     });
   }
 
+  /**
+   * Move every event of `source` onto `target` (a key both hold keeps the
+   * longer duration), then delete `source`. KLib Reader: a book merged with
+   * either of them before goes along.
+   */
   async mergeBook(source: string, target: StatBook): Promise<void> {
-    await this.exclusive(async () => {
-      await this.db.execute('BEGIN');
-      try {
-        const events = await this.selectBookEvents(source);
-        const id = await this.upsertBook(target);
-        for (const e of events) {
-          await this.insertPageEvent(id, e);
-          await this.insertPageSpeed(target.bookMd5, e);
-        }
-        await this.recomputeBookTotals(id);
-        // Speed saved before it rode on page events (#8023), and a sample both
-        // hold at the same moment stays once, like a page event.
-        await this.db.execute(
-          `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms, lang)
-           SELECT start_time_ms, ?, unit, count, duration_ms, lang FROM readest_reading_speed
-           WHERE book_md5 = ? ON CONFLICT DO NOTHING`,
-          [target.bookMd5, source],
+    await this.exclusive(() =>
+      this.transaction(async () => {
+        await this.upsertBook(target);
+        const { bookMd5, title, authors } = target;
+        const last = await this.db.select<{ start: number | null }>(
+          `SELECT MAX(p.start_time) AS start FROM page_stat_data p JOIN book b ON b.id = p.id_book
+           WHERE b.md5 = ?`,
+          [source],
         );
-        await this.deleteEventsBefore(source, Number.MAX_SAFE_INTEGER);
-        await this.db.execute('COMMIT');
-      } catch (err) {
-        await this.db.execute('ROLLBACK');
-        throw err;
-      }
-    });
+        const mark: StatBookMark = {
+          kind: 'merged',
+          bookMd5: source,
+          into: { bookMd5, title, authors },
+          changedAt: nextChange(await this.selectMarks()),
+          // Also what was read on a device whose clock is ahead.
+          before: Math.max(startedByNow(), (last[0]?.start ?? 0) + 1),
+        };
+        await this.addMarks([mark]);
+        await this.placeEvents();
+      }),
+    );
   }
 
   /**
@@ -578,6 +617,131 @@ export class StatisticsDb {
         throw err;
       }
     });
+  }
+
+  private async addMarks(marks: StatBookMark[]): Promise<void> {
+    for (const mark of marks) {
+      await this.db.execute(
+        `INSERT INTO klib_statistics_marks (mark) VALUES (?) ON CONFLICT DO NOTHING`,
+        [canonicalJson(mark)],
+      );
+    }
+  }
+
+  private async selectMarks(): Promise<StatBookMark[]> {
+    const rows = await this.db.select<{ mark: string }>(
+      `SELECT mark FROM klib_statistics_marks ORDER BY mark`,
+    );
+    return rows.map(({ mark }) => JSON.parse(mark) as StatBookMark);
+  }
+
+  /** KLib Reader: what was done to books' statistics as a whole, on any device. */
+  async getMarks(): Promise<StatBookMark[]> {
+    return this.exclusive(() => this.selectMarks());
+  }
+
+  /**
+   * KLib Reader: does here what was done to books' statistics on other devices.
+   * Returns whether any event was moved or deleted.
+   */
+  async applyMarks(marks: StatBookMark[]): Promise<boolean> {
+    return this.exclusive(() =>
+      this.transaction(async () => {
+        await this.addMarks(marks);
+        return this.placeEvents();
+      }),
+    );
+  }
+
+  /** Moves the events of merged books to the one kept, and deletes the deleted ones. */
+  private async placeEvents(): Promise<boolean> {
+    const places = placeBooks(await this.selectMarks());
+    let changed = false;
+    for (const md5 of places.groups.keys()) {
+      const before = leftBefore(places, md5);
+      if (!before) continue;
+      const events = await this.selectBookEvents(md5);
+      const leaving = events.filter(({ startTime }) => startTime < before);
+      const kept = mergedInto(places, md5);
+      if (kept) {
+        const from = places.deletedBefore.get(kept.bookMd5) ?? 0;
+        const moving = leaving.filter((event) => bookOfEvent(event, places) === kept.bookMd5);
+        if (moving.length) {
+          const id = await this.ensureBookId(kept.bookMd5, kept);
+          for (const event of moving) {
+            await this.insertPageEvent(id, event);
+            await this.insertPageSpeed(kept.bookMd5, event);
+          }
+          await this.recomputeBookTotals(id);
+        }
+        // Speed saved before it rode on page events (#8023), and a sample both
+        // hold at the same moment stays once, like a page event.
+        await this.db.execute(
+          `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms, lang)
+           SELECT start_time_ms, ?, unit, count, duration_ms, lang FROM readest_reading_speed
+           WHERE book_md5 = ? AND start_time_ms >= ? AND start_time_ms < ? ON CONFLICT DO NOTHING`,
+          [kept.bookMd5, md5, from * 1000, places.groups.get(md5)!.before * 1000],
+        );
+      }
+      await this.deleteEventsBefore(md5, before);
+      changed ||= leaving.length > 0;
+    }
+    return changed;
+  }
+
+  /**
+   * KLib Reader: brings back events from a backup. A book whose statistics were
+   * deleted since is there again, on every device; one that was merged stays
+   * merged, so its time isn't counted twice.
+   */
+  async restoreEvents(books: StatBook[], events: PageStatEvent[]): Promise<void> {
+    const marks = await this.getMarks();
+    const deleted = placeBooks(marks);
+    const gone = new Set(
+      events
+        .filter((event) => !bookOfEvent(event, deleted))
+        .map((event) => mergedBookOf(event, deleted)),
+    );
+    const changedAt = nextChange(marks);
+    const restored = [...gone].map((bookMd5) => ({
+      kind: 'restored' as const,
+      bookMd5,
+      changedAt,
+    }));
+    await this.exclusive(() => this.addMarks(restored));
+    const places = placeBooks([...marks, ...restored]);
+    const names = new Map(books.map((book) => [book.bookMd5, book]));
+    for (const { bookMd5 } of books) {
+      const kept = mergedInto(places, bookMd5);
+      if (kept && !names.has(kept.bookMd5)) names.set(kept.bookMd5, kept);
+    }
+    const placed = events.map((event) => ({ ...event, bookMd5: bookOfEvent(event, places)! }));
+    const used = new Set(placed.map((event) => event.bookMd5));
+    await this.applyRemoteEvents(
+      [...names.values()].filter((book) => used.has(book.bookMd5)),
+      placed,
+    );
+  }
+
+  /** KLib Reader: every book with statistics here. */
+  async getStatBooks(): Promise<StatBook[]> {
+    return this.db.select<DatabaseRow & StatBook>(
+      `SELECT md5 AS bookMd5, title, authors FROM book`,
+    );
+  }
+
+  /** KLib Reader: what tells one state of a day's events from another, by day (UTC). */
+  async getDaySums(): Promise<{ day: number; sum: string }[]> {
+    const rows = await this.db.select<{ day: number } & DatabaseRow>(
+      `SELECT p.start_time / 86400 AS day, COUNT(*) AS n, SUM(p.duration) AS duration,
+              SUM(p.page) AS pages, SUM(p.total_pages) AS total, SUM(p.id_book) AS books,
+              SUM(p.start_time % 86400) AS times, COUNT(x.ext) AS speeds
+       FROM page_stat_data p JOIN book b ON b.id = p.id_book
+       LEFT JOIN readest_page_ext x
+         ON x.book_hash = b.md5 AND x.page = p.page AND x.start_time = p.start_time
+       GROUP BY p.start_time / 86400 ORDER BY day`,
+    );
+    return rows.map(({ day, ...sums }) => ({ day, sum: Object.values(sums).join('/') }));
   }
 
   async getCursor(key: CursorKey): Promise<number> {

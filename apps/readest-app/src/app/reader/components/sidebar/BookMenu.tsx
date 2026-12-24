@@ -19,6 +19,7 @@ import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRu
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import useBooksManager from '../../hooks/useBooksManager';
 import { openBookDetails } from '../../utils/bookDetails';
+import { DownloadRecordingItem } from '@/components/klib/DownloadRecordingItem';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 import { KLIB_SOURCE_URL } from '@/klib';
@@ -364,6 +365,12 @@ const BookMenu: React.FC<BookMenuProps> = ({
         <MenuItem
           label={bookConfig?.audiobook ? _('Manage Audiobook') : _('Pair Audiobook')}
           onClick={handleManageAudiobook}
+        />
+      )}
+      {showPairAudiobook && bookData?.book && (
+        <DownloadRecordingItem
+          hash={bookData.book.hash}
+          onClose={() => setIsDropdownOpen?.(false)}
         />
       )}
       <hr aria-hidden='true' className='border-base-200 my-1' />

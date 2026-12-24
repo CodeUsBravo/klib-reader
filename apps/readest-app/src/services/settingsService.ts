@@ -27,6 +27,7 @@ import {
   DEFAULT_VIEW_SETTINGS_CONFIG,
 } from './constants';
 import { DEFAULT_AI_SETTINGS } from './ai/constants';
+import { DEFAULT_DICTIONARY_SETTINGS } from './dictionaries/defaults';
 import { getTargetLang, isCJKEnv } from '@/utils/misc';
 import { safeLoadJSON, safeSaveJSON } from './persistence';
 import { ensureDeviceIdentity } from './deviceIdentity';
@@ -57,6 +58,23 @@ export function getDefaultViewSettings(ctx: Context): ViewSettings {
     ...(ctx.isEink ? DEFAULT_EINK_VIEW_SETTINGS : {}),
     ...(isCJKEnv() ? DEFAULT_CJK_VIEW_SETTINGS : {}),
     ...{ ...DEFAULT_TRANSLATOR_CONFIG, translateTargetLang: getTargetLang() },
+  };
+}
+
+/**
+ * KLib Reader: the settings of a device nobody has changed anything on
+ * (services/klib/sync/settingsTimes.ts).
+ */
+export function getDefaultSettings(ctx: Context): Partial<SystemSettings> {
+  return {
+    ...DEFAULT_SYSTEM_SETTINGS,
+    ...(ctx.isMobile ? DEFAULT_MOBILE_SYSTEM_SETTINGS : {}),
+    dictionarySettings: DEFAULT_DICTIONARY_SETTINGS,
+    globalReadSettings: {
+      ...DEFAULT_READSETTINGS,
+      ...(ctx.isMobile ? DEFAULT_MOBILE_READSETTINGS : {}),
+    },
+    globalViewSettings: getDefaultViewSettings(ctx),
   };
 }
 

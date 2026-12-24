@@ -15,7 +15,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: vi.fn(() => ({ label: 'reader-1' })),
 }));
-vi.mock('@/services/environment', () => ({ isTauriAppPlatform: vi.fn(() => true) }));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  isTauriAppPlatform: vi.fn(() => true),
+}));
 
 const loadSettings = vi.fn<() => Promise<SystemSettings>>();
 const saveSettings = vi.fn<(settings: SystemSettings) => Promise<void>>();

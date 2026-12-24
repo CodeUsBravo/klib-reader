@@ -81,7 +81,9 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
       }
       const config = getConfig(bookKey);
       if (viewState?.isPrimary && config) {
-        await saveConfig(envConfig, bookKey, config, settings);
+        // The settings as they are now: next to the old ones, a value just made
+        // global would be saved as the book's own.
+        await saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
       }
     }
   };

@@ -6,7 +6,13 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
-import { loadStatsSync, toStatBook, useBookStatsEntries, useStatsSynced } from './bookStatsEntries';
+import {
+  loadStatsSync,
+  toStatBook,
+  useBookStatsEntries,
+  useStatsAccount,
+  useStatsSynced,
+} from './bookStatsEntries';
 
 interface BookStatsMergeDialogProps {
   db: StatisticsDb;
@@ -38,6 +44,7 @@ const BookStatsMergeDialog: React.FC<BookStatsMergeDialogProps> = ({
   onDone,
 }) => {
   const _ = useTranslation();
+  const account = useStatsAccount();
   const synced = useStatsSynced();
   const { describe, inLibrary } = useBookStatsEntries();
   const titleId = useId();
@@ -72,7 +79,7 @@ const BookStatsMergeDialog: React.FC<BookStatsMergeDialogProps> = ({
   const handleMerge = async () => {
     setMerging(true);
     try {
-      const { sync, client } = await loadStatsSync(synced);
+      const { sync, client } = await loadStatsSync(account);
       await sync.mergeBookStats(db, client, sources, target);
       onDone();
     } catch (err) {

@@ -13,6 +13,7 @@ import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/repl
 import { TEXTURE_KIND } from '@/services/sync/adapters/texture';
 import { computeTextureContentId } from '@/services/imageService';
 import { migrateLegacyReplicas } from '@/services/sync/migrateLegacy';
+import { noteImportsReplaced } from '@/services/klib/sync/settingsTimes';
 
 const publishTextureUpsert = (texture: CustomTexture): void => {
   if (!texture.contentId) return;
@@ -111,6 +112,9 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
         (shouldMintReincarnation
           ? Math.random().toString(36).slice(2)
           : existingTexture.reincarnation);
+      if (existingTexture.contentId && existingTexture.contentId !== texture.contentId) {
+        noteImportsReplaced('customTextures', [existingTexture.contentId]);
+      }
       get().updateTexture(texture.id, {
         ...texture,
         path: texture.path,

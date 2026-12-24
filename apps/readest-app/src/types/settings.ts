@@ -311,6 +311,8 @@ export interface WebDAVSettings {
   syncNotes?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  /** KLib Reader: font size and margins too (on unless false), or this device's own. */
+  syncTextSize?: boolean;
   // When true, "Sync now" re-checks every book instead of only those whose
   // local copy differs from the shared library.json index (the default
   // incremental walk). An escape hatch for drift or a first full sync.
@@ -346,6 +348,8 @@ export interface GoogleDriveSettings {
   syncNotes?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  /** KLib Reader: font size and margins too (on unless false), or this device's own. */
+  syncTextSize?: boolean;
   fullSync?: boolean;
   strategy?: KOSyncStrategy;
   deviceId?: string;
@@ -375,6 +379,8 @@ export interface S3Settings {
   syncNotes?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  /** KLib Reader: font size and margins too (on unless false), or this device's own. */
+  syncTextSize?: boolean;
   fullSync?: boolean;
   strategy?: KOSyncStrategy;
   deviceId?: string;
@@ -398,6 +404,8 @@ export interface OneDriveSettings {
   syncNotes?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  /** KLib Reader: font size and margins too (on unless false), or this device's own. */
+  syncTextSize?: boolean;
   fullSync?: boolean;
   strategy?: KOSyncStrategy;
   deviceId?: string;
@@ -420,6 +428,8 @@ export interface DropboxSettings {
   syncNotes?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  /** KLib Reader: font size and margins too (on unless false), or this device's own. */
+  syncTextSize?: boolean;
   fullSync?: boolean;
   strategy?: KOSyncStrategy;
   deviceId?: string;
@@ -440,6 +450,8 @@ export interface ICloudSettings {
   syncNotes?: boolean;
   syncBooks?: boolean;
   syncFonts?: boolean;
+  /** KLib Reader: font size and margins too (on unless false), or this device's own. */
+  syncTextSize?: boolean;
   fullSync?: boolean;
   strategy?: KOSyncStrategy;
   deviceId?: string;

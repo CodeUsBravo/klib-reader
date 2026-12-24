@@ -52,10 +52,20 @@ export const extractSentence = (before: string, word: string, after: string): st
 const occurrenceKey = (o: VocabularyOccurrence) =>
   `${o.bookHash ?? o.bookTitle ?? ''}|${o.sentence.replace(/\u0000/g, '')}`;
 
+// Newest first. Two at the same moment (one sentence, with and without its
+// place in the book) sort the same way on every device: the one with a place.
+const byNewest = (a: VocabularyOccurrence, b: VocabularyOccurrence): number => {
+  if (a.at !== b.at) return b.at - a.at;
+  const rank = (o: VocabularyOccurrence) =>
+    `${o.cfi ? 1 : 0}|${occurrenceKey(o)}|${o.cfi ?? ''}|${o.bookTitle ?? ''}`;
+  const [x, y] = [rank(a), rank(b)];
+  return x === y ? 0 : x > y ? -1 : 1;
+};
+
 const normalizeOccurrences = (list: VocabularyOccurrence[]): VocabularyOccurrence[] => {
   const seen = new Set<string>();
   return [...list]
-    .sort((a, b) => b.at - a.at)
+    .sort(byNewest)
     .filter((o) => {
       const k = occurrenceKey(o);
       if (seen.has(k)) return false;
@@ -77,9 +87,56 @@ export const addOccurrence = (
 // every device and on the server, whatever the argument order: a delete
 // first, then the larger state/hint, then the larger display word.
 const tieKey = (e: VocabularyEntry) =>
-  `${e.deletedAt ? 1 : 0}|${e.state}|${e.hint ?? ''}|${e.word}`;
+  [
+    e.deletedAt ? 1 : 0,
+    e.state,
+    e.hint ?? '',
+    e.word,
+    e.note ?? '',
+    e.deletedAt ?? 0,
+    e.createdAt,
+  ].join('|');
 const aWins = (a: VocabularyEntry, b: VocabularyEntry) =>
   a.modifiedAt !== b.modifiedAt ? a.modifiedAt > b.modifiedAt : tieKey(a) >= tieKey(b);
+
+const EDITED_FIELDS = ['state', 'hint', 'note'] as const;
+type EditedField = (typeof EDITED_FIELDS)[number];
+
+const editedAt = (e: VocabularyEntry, field: EditedField): number =>
+  e.editedAt?.[field] ?? e.modifiedAt;
+
+/** KLib Reader: `entry` with the time of an edit to some of its fields. */
+export const withEditTime = (
+  entry: VocabularyEntry,
+  fields: readonly EditedField[],
+  now: number,
+): VocabularyEntry => ({
+  ...entry,
+  modifiedAt: now,
+  editedAt: {
+    state: fields.includes('state') ? now : editedAt(entry, 'state'),
+    hint: fields.includes('hint') ? now : editedAt(entry, 'hint'),
+    note: fields.includes('note') ? now : editedAt(entry, 'note'),
+  },
+});
+
+/**
+ * KLib Reader: `winner` with the fields that were edited later on `loser`, so a
+ * note written on the phone survives a mark set on the PC afterwards.
+ */
+const withLaterFields = (winner: VocabularyEntry, loser: VocabularyEntry): VocabularyEntry => {
+  if (loser.deletedAt || (!winner.editedAt && !loser.editedAt)) return winner;
+  const merged = { ...winner };
+  const times = {} as Record<EditedField, number>;
+  for (const field of EDITED_FIELDS) {
+    const [own, other] = [editedAt(winner, field), editedAt(loser, field)];
+    times[field] = Math.max(own, other);
+    if (other <= own) continue;
+    if (loser[field] === undefined) delete merged[field];
+    else Object.assign(merged, { [field]: loser[field] });
+  }
+  return { ...merged, editedAt: times };
+};
 
 /**
  * Merge two copies of one entry. The side changed last wins the state, hint
@@ -89,7 +146,7 @@ const aWins = (a: VocabularyEntry, b: VocabularyEntry) =>
  */
 export const mergeEntries = (a: VocabularyEntry, b: VocabularyEntry): VocabularyEntry => {
   const [winner, loser] = aWins(a, b) ? [a, b] : [b, a];
-  const { dirty: _dirty, ...base } = winner;
+  const { dirty: _dirty, ...base } = winner.deletedAt ? winner : withLaterFields(winner, loser);
   if (winner.deletedAt) {
     // Lookups don't move modifiedAt, so a device that missed the delete can
     // hold sentences from after it: those bring the word back, unmarked.

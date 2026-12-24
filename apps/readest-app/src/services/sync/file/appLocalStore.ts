@@ -1,3 +1,5 @@
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
+import { readUsableLook, withLook } from '@/services/klib/sync/bookLooks';
 import { Book } from '@/types/book';
 import { AppService, BaseDir } from '@/types/system';
 import { SystemSettings } from '@/types/settings';
@@ -6,6 +8,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { createCoalescedRunner } from '@/utils/concurrency';
 import { getCoverFilename, getLocalBookFilename } from '@/utils/book';
 import { LocalStore } from './localStore';
+import { isRemoteCoverNewer, mergeBookMetadata } from './merge';
 
 /**
  * Where this device's copy of the book actually is, or null when it holds none
@@ -103,7 +106,13 @@ export const createAppLocalStore = ({
   envConfig: EnvConfigType;
 }): LocalStore => ({
   loadConfig: (book) => appService.loadBookConfig(book, settings),
-  saveBookConfig: (book, config) => appService.saveBookConfig(book, config, settings),
+  saveBookConfig: async (book, config) => {
+    // KLib Reader: the config was read before the network was waited for. The
+    // look the reader gave the book meanwhile stays.
+    const look = await readUsableLook(appService, book.hash).catch(() => ({}));
+    const shared = getSharedViewSettings(book, settings);
+    await appService.saveBookConfig(book, withLook(config, look, shared), settings);
+  },
 
   loadBookFile: async (book) => {
     const source = await resolveLocalSource(appService, book);
@@ -204,6 +213,37 @@ export const createAppLocalStore = ({
     // updateBook persists via saveLibraryBooks and refreshes the store, so the
     // new title / author / cover show up without a reload.
     await useLibraryStore.getState().updateBook(envConfig, book);
+  },
+
+  updateBookRows: async (books) => {
+    if (!books.length) return;
+    if (!useLibraryStore.getState().libraryLoaded) {
+      useLibraryStore.getState().setLibrary(await appService.loadLibraryBooks());
+    }
+    const getLiveRows = () =>
+      new Map(useLibraryStore.getState().library.map((book) => [book.hash, book]));
+    const before = getLiveRows();
+    const covers = new Map<string, string | null>();
+    for (const book of books) {
+      const current = before.get(book.hash);
+      if (!current || !isRemoteCoverNewer(current, book)) continue;
+      try {
+        covers.set(book.hash, await appService.generateCoverImageUrl(book));
+      } catch (e) {
+        console.warn('createAppLocalStore: cover URL generation failed', book.hash, e);
+      }
+    }
+    // Read after the last wait, so that nothing saved meanwhile is undone.
+    const live = getLiveRows();
+    const rows = books.flatMap((book) => {
+      const current = live.get(book.hash);
+      if (!current || current.deletedAt) return [];
+      const isCurrentNewer = (current.updatedAt ?? 0) > (book.updatedAt ?? 0);
+      const row = isCurrentNewer ? mergeBookMetadata(current, book) : book;
+      const coverImageUrl = covers.get(book.hash) ?? current.coverImageUrl;
+      return [{ ...row, coverImageUrl, syncedAt: Date.now() }];
+    });
+    await useLibraryStore.getState().updateBooks(envConfig, rows);
   },
 
   markBooksUploaded: async (hashes, uploadedAt) => {

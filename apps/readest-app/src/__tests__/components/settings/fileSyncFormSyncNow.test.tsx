@@ -18,6 +18,9 @@ import { useSettingsStore } from '@/store/settingsStore';
 
 const syncLibrary = vi.fn();
 const { syncFonts } = vi.hoisted(() => ({ syncFonts: vi.fn(async () => {}) }));
+// KLib Reader: what syncs besides the books has its own tests (klib/sync).
+vi.mock('@/services/klib/sync/afterLibrarySync', () => ({ syncTheRest: async () => {} }));
+
 vi.mock('@/services/sync/file/fonts', () => ({ syncFonts }));
 
 vi.mock('@/components/Dialog', () => ({
