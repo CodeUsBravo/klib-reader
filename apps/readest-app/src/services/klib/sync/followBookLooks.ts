@@ -21,7 +21,11 @@ const followOpenBook = async (appService: AppService, hash: string): Promise<boo
   // Read after the wait, and nothing is waited for from here on.
   const config = getConfig(hash);
   if (!config) return false;
-  const { viewSettings, ...next } = markLookRead(withLook(config, look, shared), shared);
+  const { viewSettings, ...next } = markLookRead(
+    withLook(config, look, shared),
+    shared,
+    withLook({}, look),
+  );
   const { bookKeys, getView, getViewSettings, setViewSettings } = useReaderStore.getState();
   for (const key of bookKeys.filter((bookKey) => bookKey.startsWith(`${hash}-`))) {
     const own = getViewSettings(key);

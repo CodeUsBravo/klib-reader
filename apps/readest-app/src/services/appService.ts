@@ -42,7 +42,13 @@ import * as Settings from './settingsService';
 import { importArchiveBooks, rememberArchivePath, unpackArchiveForImport } from './klib/archives';
 import { importKLibAudiobook, isKLibAudioName } from './klib/audiobooks';
 import { getSharedViewSettings } from '@/utils/sharedViewSettings';
-import { forgetBookLook, markLookRead, noteBookLook, withSyncedLook } from './klib/sync/bookLooks';
+import {
+  forgetBookLook,
+  markLookRead,
+  noteBookLook,
+  parseConfig,
+  withSyncedLook,
+} from './klib/sync/bookLooks';
 import { noteSettings } from './klib/sync/settingsTimes';
 import {
   loadFeeds as loadFeedsFromDisk,
@@ -699,10 +705,12 @@ export abstract class BaseAppService implements AppService {
   }
 
   async loadBookConfig(book: Book, settings: SystemSettings): Promise<BookConfig> {
-    const config = await BookSvc.loadBookConfig(this.fs, book, settings, (json) =>
-      withSyncedLook(this, book.hash, json),
-    );
-    return markLookRead(config, getSharedViewSettings(book, settings));
+    let file = '{}';
+    const config = await BookSvc.loadBookConfig(this.fs, book, settings, async (json) => {
+      file = await withSyncedLook(this, book.hash, json);
+      return file;
+    });
+    return markLookRead(config, getSharedViewSettings(book, settings), parseConfig(file) ?? {});
   }
 
   async fetchBookDetails(book: Book) {

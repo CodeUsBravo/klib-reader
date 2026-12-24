@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AudiobookPairingDialog from '@/app/reader/components/audiobook/AudiobookPairingDialog';
 import type { BookDoc } from '@/libs/document';
 import type { AudiobookChapter, PairedAudiobook } from '@/types/book';
+import { eventDispatcher } from '@/utils/event';
 
 const h = vi.hoisted(() => {
   const chapters: AudiobookChapter[] = Array.from({ length: 300 }, (_, index) => ({
@@ -36,6 +37,9 @@ const h = vi.hoisted(() => {
     association,
     config: { audiobook: association as PairedAudiobook | undefined, updatedAt: 1 },
     book: { hash: 'book-hash', title: 'A Very Good Book', format: 'EPUB' },
+    appService: null as object | null,
+    settings: {},
+    saveConfig: vi.fn(),
   };
 });
 
@@ -56,7 +60,7 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: null, envConfig: {} }),
+  useEnv: () => ({ appService: h.appService, envConfig: {} }),
 }));
 
 vi.mock('@/hooks/useFileSelector', () => ({
@@ -69,7 +73,7 @@ vi.mock('@/store/bookDataStore', () => ({
       getConfig: () => h.config,
       getBookData: () => ({ book: h.book }),
       setConfig: vi.fn(),
-      saveConfig: vi.fn(),
+      saveConfig: h.saveConfig,
     }),
 }));
 
@@ -83,7 +87,9 @@ vi.mock('@/store/readerStore', () => ({
 }));
 
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: {} }),
+  useSettingsStore: Object.assign(() => ({ settings: h.settings }), {
+    getState: () => ({ settings: h.settings }),
+  }),
 }));
 
 const bookDoc = {
@@ -98,7 +104,10 @@ const bookDoc = {
 describe('AudiobookPairingDialog', () => {
   beforeEach(() => {
     h.config.audiobook = h.association;
+    h.appService = null;
   });
+
+  afterEach(() => cleanup());
 
   it('identifies the ebook on the first pairing step', () => {
     h.config.audiobook = undefined;
@@ -128,5 +137,23 @@ describe('AudiobookPairingDialog', () => {
 
     fireEvent.click(container.querySelector('button[aria-label="Audio for Chapter 1"]')!);
     expect(container.querySelectorAll('[role="option"]')).toHaveLength(301);
+  });
+
+  // KLib Reader: copying a recording takes long, and next to older settings a
+  // value the book follows would be saved as its own.
+  it('saves the book with the settings that came in while it worked', async () => {
+    h.appService = { loadLibraryBooks: async () => [] };
+    const newer = { globalViewSettings: { defaultFontSize: 27 } };
+    const bringNewer = () => {
+      h.settings = newer;
+    };
+    eventDispatcher.on('tts-stop', bringNewer);
+    render(<AudiobookPairingDialog bookKey='book-hash-view' bookDoc={bookDoc} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Edit Mapping'));
+    fireEvent.click(screen.getByText('Save Changes'));
+
+    await waitFor(() => expect(h.saveConfig).toHaveBeenCalledTimes(1));
+    expect(h.saveConfig.mock.calls[0]![3]).toBe(newer);
+    eventDispatcher.off('tts-stop', bringNewer);
   });
 });

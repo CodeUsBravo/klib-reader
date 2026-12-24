@@ -32,11 +32,13 @@ import {
 } from '@/utils/book';
 import { getBaseFilename } from '@/utils/path';
 import { SUPPORTED_LANGNAMES } from '@/services/constants';
+import { followShared } from '@/services/klib/sync/bookLooks';
 import { useSettingsStore } from './settingsStore';
 import { BookData, useBookDataStore } from './bookDataStore';
 import { useLibraryStore } from './libraryStore';
 import { clearBookProgress, getBookProgress, setBookProgress } from './readerProgressStore';
 import { uniqueId } from '@/utils/misc';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
 import { getWidePages, type WidePagesOptions } from '@/utils/spread';
 
 interface ViewState {
@@ -436,6 +438,17 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         book.metaHash = getMetadataHash(bookDoc.metadata);
       }
 
+      // KLib Reader: another device's settings can have come in while the book opened.
+      const { settings: current } = useSettingsStore.getState();
+      if (current !== settings) {
+        config.viewSettings = followShared(
+          config.viewSettings as ViewSettings,
+          getSharedViewSettings(book, settings),
+          getSharedViewSettings(book, current),
+          config,
+        );
+      }
+
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
       const newBookData: BookData = { id, book, file, config, bookDoc, docFormat, isFixedLayout };
@@ -446,7 +459,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         },
       }));
       const configViewSettings = config.viewSettings!;
-      const globalViewSettings = settings.globalViewSettings;
+      const globalViewSettings = current.globalViewSettings;
       set((state) => ({
         viewStates: {
           ...state.viewStates,

@@ -1,6 +1,6 @@
-import type { ViewSettings } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import type { EnvConfigType } from '@/services/environment';
+import { followShared } from '@/services/klib/sync/bookLooks';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
@@ -10,29 +10,30 @@ import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
 import { useReaderStore } from '@/store/readerStore';
+import { getSharedViewSettings } from '@/utils/sharedViewSettings';
 import { applyTranslationStyle, getStyles } from '@/utils/style';
 
 /**
- * KLib Reader: open books take over a changed view setting where they had the
- * old one. A book holds a full copy, and what differs from the global settings
- * when it is saved becomes its own: the old value would stay with that book.
+ * KLib Reader: open books take over the view settings that changed outside this
+ * window, where they had the shared ones. To be called with nothing awaited
+ * since the settings were set: a page turned in between would save the old
+ * values as the book's own.
  */
-const followViewSettings = (previous: ViewSettings, next: ViewSettings): void => {
-  const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-  const keys = Object.keys({ ...previous, ...next }) as (keyof ViewSettings)[];
-  // A book holds only its own proofread rules, not the global ones.
-  const changed = keys.filter((k) => k !== 'proofreadRules' && !same(previous[k], next[k]));
-  if (!changed.length) return;
+export const followViewSettings = (previous: SystemSettings, next: SystemSettings): void => {
+  if (!previous.globalViewSettings || !next.globalViewSettings) return;
   const { bookKeys, getView, getViewSettings, setViewSettings } = useReaderStore.getState();
-  const { getConfig, setConfig } = useBookDataStore.getState();
+  const { getBookData, getConfig, setConfig } = useBookDataStore.getState();
   for (const bookKey of bookKeys) {
     const own = getViewSettings(bookKey);
-    const moved = own ? changed.filter((key) => same(own[key], previous[key])) : [];
-    if (!own || !moved.length) continue;
-    const followed = {
-      ...own,
-      ...Object.fromEntries(moved.map((key) => [key, next[key]])),
-    } as ViewSettings;
+    const book = getBookData(bookKey)?.book;
+    if (!own || !book) continue;
+    const followed = followShared(
+      own,
+      getSharedViewSettings(book, previous),
+      getSharedViewSettings(book, next),
+      getConfig(bookKey),
+    );
+    if (followed === own) continue;
     // The time of a book's config is that of the reading place, which didn't move.
     const updatedAt = getConfig(bookKey)?.updatedAt;
     setViewSettings(bookKey, followed);
@@ -44,16 +45,13 @@ const followViewSettings = (previous: ViewSettings, next: ViewSettings): void =>
 
 /**
  * After settings changed outside this window (another window or device saved
- * them): what keeps its own copy of a part of them takes it over.
+ * them): what keeps its own copy of a list in them takes it over.
  */
-export const followSettings = async (
+export const followSettingsLists = async (
   envConfig: EnvConfigType,
   previous: SystemSettings,
   next: SystemSettings,
 ): Promise<void> => {
-  if (previous.globalViewSettings && next.globalViewSettings) {
-    followViewSettings(previous.globalViewSettings, next.globalViewSettings);
-  }
   // These stores save their own copy of a list back whole: reload the
   // ones whose list changed (#8548). The merge keeps unchanged lists.
   const changed = (key: keyof SystemSettings) => next[key] !== previous[key];

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { resetFileSyncProviderCache } from '@/services/sync/file/providerRegistry';
-import { followSettings } from '@/helpers/followSettings';
+import { followSettingsLists, followViewSettings } from '@/helpers/followSettings';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
 
 /**
@@ -35,7 +35,8 @@ export const useSettingsSync = () => {
           // tokens, so build them again from the keychain.
           if (payload.cloudSyncProviders) resetFileSyncProviderCache();
           setSettings(merged);
-          await followSettings(envConfig, settings, merged);
+          followViewSettings(settings, merged);
+          await followSettingsLists(envConfig, settings, merged);
         })
         .catch((err) => console.warn('Failed to adopt settings saved by another window', err));
     });

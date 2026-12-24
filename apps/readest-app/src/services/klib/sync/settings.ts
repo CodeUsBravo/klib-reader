@@ -1,6 +1,6 @@
 import { useSettingsStore } from '@/store/settingsStore';
 import { useThemeStore } from '@/store/themeStore';
-import { followSettings } from '@/helpers/followSettings';
+import { followSettingsLists, followViewSettings } from '@/helpers/followSettings';
 import { deleteRemovedImports } from './importedFiles';
 import { applySettingsValues, isSettingsValueForDevice, isTextSizeValue } from './settingsValues';
 import {
@@ -53,13 +53,14 @@ const settingsSide = (pass: SyncPass): StampedSide => {
       const { settings: previous, setSettings, applyUILanguage } = useSettingsStore.getState();
       const { settings, stored } = applySettingsValues(previous, taken);
       setSettings(settings);
+      followViewSettings(previous, settings);
       writeStored(stored, appService.hasAmbientLightSensor);
       await noteAdoptedSettings(appService, settings, taken);
       await appService.saveSettings(settings);
 
       const { uiLanguage } = settings.globalViewSettings;
       if (uiLanguage !== previous.globalViewSettings.uiLanguage) applyUILanguage(uiLanguage);
-      await followSettings(envConfig, previous, settings);
+      await followSettingsLists(envConfig, previous, settings);
       await deleteRemovedImports(pass, previous, settings);
     },
     setTimes: (sent) => noteSentSettings(appService, sent),

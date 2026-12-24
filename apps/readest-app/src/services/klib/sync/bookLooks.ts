@@ -229,10 +229,45 @@ interface LookRead {
 }
 type WithLookRead = { [LOOK_READ]?: LookRead };
 
-/** Notes that `config` shows what a file or the list says, and nothing the reader changed yet. */
-export const markLookRead = <T extends Partial<BookConfig>>(config: T, shared: ViewSettings): T => {
-  const read: LookRead = { fields: readOwnFields(config, shared) };
+/**
+ * Notes that `config` shows what `file` says, a config file or the list, and
+ * nothing the reader changed yet. The file also tells what the book has for
+ * itself where the shared value happens to be the same.
+ */
+export const markLookRead = <T extends Partial<BookConfig>>(
+  config: T,
+  shared: ViewSettings,
+  file: Partial<BookConfig>,
+): T => {
+  const kept = [...readFields(file)].filter(([field]) => field.startsWith('view.'));
+  const read: LookRead = { fields: new Map([...kept, ...readOwnFields(config, shared)]) };
   return { ...config, [LOOK_READ]: read };
+};
+
+/**
+ * A book's view settings after the shared ones changed. The book holds a full
+ * copy, and what differs from the shared ones when it is saved becomes its own:
+ * what it had from the `previous` ones it takes from `next`.
+ */
+export const followShared = (
+  own: ViewSettings,
+  previous: ViewSettings,
+  next: ViewSettings,
+  config: Partial<BookConfig> | null,
+): ViewSettings => {
+  const isSame = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const read = (config as WithLookRead | null)?.[LOOK_READ];
+  const keys = Object.keys({ ...previous, ...next }) as (keyof ViewSettings)[];
+  const moved = keys.filter(
+    (key) =>
+      // A book holds only its own proofread rules, not the global ones.
+      key !== 'proofreadRules' &&
+      !isSame(previous[key], next[key]) &&
+      isSame(own[key], previous[key]) &&
+      !read?.fields.has(`view.${key}`),
+  );
+  if (!moved.length) return own;
+  return { ...own, ...Object.fromEntries(moved.map((key) => [key, next[key]])) };
 };
 
 /** Takes in what a config file says that the list doesn't know, as of `time`. */
@@ -297,7 +332,7 @@ export const readUsableLook = async (host: Host, hash: string): Promise<BookLook
   return rest;
 };
 
-const parseConfig = (json: string): Partial<BookConfig> | null => {
+export const parseConfig = (json: string): Partial<BookConfig> | null => {
   try {
     const config: unknown = JSON.parse(json);
     return config && typeof config === 'object' ? config : null;
@@ -354,6 +389,7 @@ export const noteBookLook = async (
 ): Promise<void> => {
   // Read now: the reader may go on changing the same object.
   const own = readOwnFields(config, shared);
+  const all = readFields(config);
   // One made from nothing removes nothing.
   const read: LookRead = (config as WithLookRead)[LOOK_READ] ?? { fields: new Map() };
   try {
@@ -371,10 +407,14 @@ export const noteBookLook = async (
         stamp(field, value);
       }
     }
-    for (const field of read.fields.keys()) {
-      if (!own.has(field) && look[field]?.v !== undefined) stamp(field);
+    const kept = new Map(own);
+    for (const [field, value] of read.fields) {
+      if (own.has(field)) continue;
+      // Still the book's own: the shared value only became the same.
+      if (same(value, all.get(field))) kept.set(field, value);
+      else if (look[field]?.v !== undefined) stamp(field);
     }
-    read.fields = own;
+    read.fields = kept;
     if (changed) void eventDispatcher.dispatch(SYNC_WANTED_EVENT);
     if (state.touched.size) await state.write(host);
   } catch (error) {

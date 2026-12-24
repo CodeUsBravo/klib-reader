@@ -103,7 +103,6 @@ const nativeFilePath = (file: File): string | undefined => {
 const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingDialogProps) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { settings } = useSettingsStore();
   const { selectFiles } = useFileSelector(appService, _);
   const getConfig = useBookDataStore((state) => state.getConfig);
   const getBookData = useBookDataStore((state) => state.getBookData);
@@ -206,7 +205,9 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       viewSettings,
       updatedAt: Date.now(),
     };
-    await saveConfig(envConfig, bookKey, updatedConfig, settings);
+    // KLib Reader: as they are now. Copying a recording takes long, and next to
+    // older settings a value the book follows would be saved as its own.
+    await saveConfig(envConfig, bookKey, updatedConfig, useSettingsStore.getState().settings);
     setConfig(bookKey, { audiobook: nextAssociation, viewSettings });
     const liveViewSettings = useReaderStore.getState().getViewSettings(bookKey);
     if (liveViewSettings && nextAssociation) {

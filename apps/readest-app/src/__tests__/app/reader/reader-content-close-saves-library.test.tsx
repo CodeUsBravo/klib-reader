@@ -73,6 +73,7 @@ import ReaderContent from '@/app/reader/components/ReaderContent';
 import { flushPendingLibrarySave, useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 
 const book = {
   hash: 'h1',
@@ -127,6 +128,24 @@ describe('ReaderContent window close', () => {
     expect(h.appService.saveLibraryBooks).toHaveBeenCalled();
     const saved = h.appService.saveLibraryBooks.mock.calls.at(-1)![0] as Book[];
     expect(saved.find((b) => b.hash === 'h1')?.progress).toEqual([29, 39]);
+  });
+
+  // KLib Reader: another device's settings can come in while the books are
+  // saved. The older ones would count as a change, and go to every device.
+  test('saves the settings as they are once the books are saved', async () => {
+    const older = { globalViewSettings: { defaultFontSize: 16 } } as SystemSettings;
+    const newer = { globalViewSettings: { defaultFontSize: 27 } } as SystemSettings;
+    useSettingsStore.setState({ settings: older });
+    h.appService.saveBookConfig.mockImplementationOnce(async () => {
+      useSettingsStore.setState({ settings: newer });
+    });
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+
+    await h.onCloseWindow.mock.calls.at(-1)![0]();
+
+    expect(h.appService.saveBookConfig).toHaveBeenCalled();
+    expect(h.appService.saveSettings).toHaveBeenLastCalledWith(newer);
   });
 });
 
