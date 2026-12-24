@@ -4,6 +4,9 @@ import { md5 } from '@/utils/md5';
 import { eventDispatcher } from '@/utils/event';
 import {
   defaultSettingsValues,
+  deletedImports,
+  importKey,
+  isImportValue,
   readSettingsValues,
   STORED_PREFIX,
   type DeviceForm,
@@ -48,12 +51,22 @@ let lost = new Map<string, number>();
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let work: Promise<unknown> = Promise.resolve();
 let orderMoved = false;
+/** Imports the reader replaced, which leave their list without a mark. */
+let replaced = new Set<string>();
 /** What an untouched device's settings read, by host: they don't change while it runs. */
 let untouched = new WeakMap<object, Map<string, string>>();
 
 /** The reader's next change of the dictionaries' order is one to sync. */
 export const noteDictionaryOrderMoved = (): void => {
   orderMoved = true;
+};
+
+/** Another import took the place of these: they leave the list `list` for good. */
+export const noteImportsReplaced = (
+  list: Parameters<typeof importKey>[0],
+  contentIds: string[],
+): void => {
+  for (const contentId of contentIds) replaced.add(importKey(list, contentId));
 };
 
 export const deviceForm = (host: Pick<AppService, 'isMobile'>): DeviceForm =>
@@ -154,13 +167,15 @@ interface Look {
   loaded?: boolean;
   /** The reader moved the dictionaries around. */
   explicitOrder?: boolean;
+  /** The imports the reader deleted. */
+  deleted: Set<string>;
 }
 
 /** Dates what differs from the last look; returns whether anything changed. */
 const compare = (
   values: Map<string, unknown>,
   defaults: Map<string, string>,
-  { now, loaded, explicitOrder }: Look,
+  { now, loaded, explicitOrder, deleted }: Look,
 ): boolean => {
   let changed = false;
   // A setting that reads as untouched on a load was not changed by the reader:
@@ -168,8 +183,12 @@ const compare = (
   // Without a time it gives way to the copy the other devices have, instead of
   // resetting them too.
   const hasStored = [...values.keys()].some((key) => key.startsWith(STORED_PREFIX));
+  // So is an import that left its list unmarked, whenever it did: a window
+  // that didn't know of it yet saved its own list. Taken for a deletion, it
+  // would delete the files on every device.
   const isLost = (key: string, h: string) =>
-    loaded && (key.startsWith(STORED_PREFIX) ? !hasStored : !h || defaults.get(key) === h);
+    (!h && isImportValue(key) && !deleted.has(key) && !replaced.has(key)) ||
+    (loaded && (key.startsWith(STORED_PREFIX) ? !hasStored : !h || defaults.get(key) === h));
   const stamp = (key: string, h: string) => {
     const last = seen!.get(key)?.t;
     if (isFirstLook) put(key, { h, t: 0 });
@@ -189,6 +208,7 @@ const compare = (
     stamp(key, h);
   }
   for (const [key, last] of [...seen!]) if (last.h && !values.has(key)) stamp(key, '');
+  for (const key of [...replaced]) if (!values.has(key)) replaced.delete(key);
   return changed;
 };
 
@@ -217,9 +237,10 @@ export const noteSettings = async (
   try {
     // Read now: some callers change the same object again after this.
     const values = readSettingsValues(settings, deviceForm(host));
+    const deleted = deletedImports(settings);
     await enqueue(async () => {
       if (loaded) await refresh(host);
-      await look(host, values, { now, loaded, explicitOrder });
+      await look(host, values, { now, loaded, explicitOrder, deleted });
     });
   } catch (error) {
     console.warn('[klib sync] the settings could not be compared', error);
@@ -235,8 +256,9 @@ export const readStampedSettings = async (
   // Compared before they have loaded, every setting would read as removed.
   if (!settings?.globalViewSettings) throw new Error('The settings are not loaded');
   const values = readSettingsValues(settings, deviceForm(host));
+  const deleted = deletedImports(settings);
   return enqueue(async () => {
-    await look(host, values, { now });
+    await look(host, values, { now, deleted });
     const stamped: StampedValues = {};
     for (const [key, { h, t }] of seen!) {
       stamped[key] = h && values.has(key) ? { t, v: values.get(key) } : { t };
@@ -297,6 +319,7 @@ export const resetSettingsTimes = (): void => {
   loading = null;
   isFirstLook = false;
   orderMoved = false;
+  replaced = new Set();
   touched = new Set();
   lost = new Map();
   untouched = new WeakMap();

@@ -1351,11 +1351,15 @@ export async function loadBookConfig(
   withSyncedLook?: (config: string) => Promise<string>,
 ): Promise<BookConfig> {
   const globalViewSettings = getSharedViewSettings(book, settings);
+  let str = '{}';
   try {
-    let str = '{}';
     if (await fs.exists(getConfigFilename(book), 'Books')) {
       str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
     }
+  } catch (error) {
+    console.warn('Failed to read the config of a book', book.hash, error);
+  }
+  try {
     if (withSyncedLook) str = await withSyncedLook(str);
     return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } catch {

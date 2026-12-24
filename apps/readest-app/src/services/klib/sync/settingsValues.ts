@@ -318,6 +318,29 @@ export const readSettingsValues = (
   return values;
 };
 
+type ImportList = 'customDictionaries' | 'customTextures';
+
+/** The path of the entry of an imported dictionary or picture. */
+export const importKey = (list: ImportList, contentId: string): string =>
+  `${list}#${encode(contentId)}`;
+
+/** Whether a path is of an import, whose files go when it is removed. */
+export const isImportValue = (key: string): boolean => {
+  const [list = '', entry] = key.split('#');
+  return !!entry && IMPORTED_FILES.has(list);
+};
+
+/** The imports the reader deleted: they stay in their lists, marked. */
+export const deletedImports = (settings: Partial<SystemSettings>): Set<string> => {
+  const deleted = new Set<string>();
+  for (const list of ['customDictionaries', 'customTextures'] as const) {
+    for (const { contentId, deletedAt } of settings[list] ?? []) {
+      if (contentId && deletedAt) deleted.add(importKey(list, contentId));
+    }
+  }
+  return deleted;
+};
+
 /** The value an untouched device has, which never replaces another device's choice. */
 export const defaultSettingsValues = (
   defaults: Partial<SystemSettings>,

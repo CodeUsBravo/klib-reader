@@ -129,6 +129,58 @@ describe('imported files between two devices', () => {
     ]);
   });
 
+  test('imports that only left the list a window holds come back', async () => {
+    await importDictionary(phone);
+    await importTexture(phone);
+    await settle(storage, phone, pc);
+    const [dictionary] = await dictionariesOf(phone);
+    later();
+    // A window that loaded its lists before these came saves one of them.
+    await pc.change({ customDictionaries: [], customTextures: [] });
+    await settle(storage, phone, pc);
+    for (const device of [phone, pc]) {
+      expect((await dictionariesOf(device)).map((d) => [d.name, !!d.unavailable])).toEqual([
+        ['Oxford', false],
+      ]);
+      const [texture] = device.settings.customTextures!;
+      expect(await device.appService.readFile(texture!.path, 'Images', 'text')).toBe('a picture');
+    }
+    expect((await dictionariesOf(phone))[0]!.bundleDir).toBe(dictionary!.bundleDir);
+  });
+
+  test('a newer import takes the place of the older one everywhere', async () => {
+    const older = await importDictionary(phone);
+    await importTexture(phone);
+    await settle(storage, phone, pc);
+    later();
+    await phone.use(async () => {
+      const newer = { ...older, id: 'content-2', contentId: 'content-2', bundleDir: 'local-2' };
+      await phone.appService.createDir('local-2', 'Dictionaries', true);
+      for (const file of Object.values(newer.files)) {
+        await phone.appService.writeFile(`local-2/${file}`, 'Dictionaries', 'second edition');
+      }
+      const dictionaries = phone.app.useCustomDictionaryStore.getState();
+      dictionaries.replaceDictionaries([older.id], newer);
+      await dictionaries.saveCustomDictionaries(phone.env);
+      await phone.appService.createDir('pic2', 'Images', true);
+      await phone.appService.writeFile('pic2/Paper.png', 'Images', 'another picture');
+      const textures = phone.app.useCustomTextureStore.getState();
+      const fields = { name: 'Paper', contentId: 'content-paper-2', bundleDir: 'pic2' };
+      textures.addTexture('pic2/Paper.png', fields);
+      await textures.saveCustomTextures(phone.env);
+    });
+    await settle(storage, phone, pc);
+    for (const device of [phone, pc]) {
+      expect((await dictionariesOf(device)).map((d) => d.contentId)).toEqual(['content-2']);
+      const textures = device.settings.customTextures!.filter((texture) => !texture.deletedAt);
+      expect(textures.map((texture) => texture.contentId)).toEqual(['content-paper-2']);
+    }
+    const [texture] = pc.settings.customTextures!;
+    expect(await pc.appService.readFile(texture!.path, 'Images', 'text')).toBe('another picture');
+    const kept = [...storage.files.keys()].filter((name) => /content-(Oxford|paper)\//.test(name));
+    expect(kept).toEqual([]);
+  });
+
   test('a background picture arrives with the choice of it', async () => {
     await importTexture(phone);
     await settle(storage, phone, pc);

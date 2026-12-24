@@ -7,7 +7,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { runWithConcurrency } from '@/utils/concurrency';
 import { applyTranslationStyle, getStyles } from '@/utils/style';
-import { readUsableLook, withLook } from './bookLooks';
+import { markLookRead, readUsableLook, withLook, writeLookToFile } from './bookLooks';
 
 const WRITE_CONCURRENCY = 4;
 
@@ -16,12 +16,12 @@ const followOpenBook = async (appService: AppService, hash: string): Promise<boo
   const { getConfig, setConfig, getBookData } = useBookDataStore.getState();
   const book = getBookData(hash)?.book;
   if (!book || !getConfig(hash)) return false;
-  const look = await readUsableLook(appService, hash, getConfig(hash)?.audiobook);
+  const look = await readUsableLook(appService, hash);
   const shared = getSharedViewSettings(book, useSettingsStore.getState().settings);
   // Read after the wait, and nothing is waited for from here on.
   const config = getConfig(hash);
   if (!config) return false;
-  const { viewSettings, ...next } = withLook(config, look, shared);
+  const { viewSettings, ...next } = markLookRead(withLook(config, look, shared), shared);
   const { bookKeys, getView, getViewSettings, setViewSettings } = useReaderStore.getState();
   for (const key of bookKeys.filter((bookKey) => bookKey.startsWith(`${hash}-`))) {
     const own = getViewSettings(key);
@@ -43,15 +43,6 @@ export const followLooks = async (appService: AppService, hashes: Set<string>): 
     if (await followOpenBook(appService, hash)) return;
     const book = getBookByHash(hash);
     // A book that comes later finds its look in the list.
-    if (!book || book.deletedAt || !(await appService.exists(`${hash}/config.json`, 'Books'))) {
-      return;
-    }
-    // Reading the config puts the look in; written, a backup has it too.
-    const { settings } = useSettingsStore.getState();
-    await appService.saveBookConfig(
-      book,
-      await appService.loadBookConfig(book, settings),
-      settings,
-    );
+    if (book && !book.deletedAt) await writeLookToFile(appService, book);
   });
 };

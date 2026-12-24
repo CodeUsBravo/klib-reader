@@ -109,7 +109,7 @@ export const createAppLocalStore = ({
   saveBookConfig: async (book, config) => {
     // KLib Reader: the config was read before the network was waited for. The
     // look the reader gave the book meanwhile stays.
-    const look = await readUsableLook(appService, book.hash, config.audiobook).catch(() => ({}));
+    const look = await readUsableLook(appService, book.hash).catch(() => ({}));
     const shared = getSharedViewSettings(book, settings);
     await appService.saveBookConfig(book, withLook(config, look, shared), settings);
   },

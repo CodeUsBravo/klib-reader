@@ -1,4 +1,5 @@
 import type {
+  Book,
   BookConfig,
   BookSearchConfig,
   PairedAudiobook,
@@ -73,8 +74,6 @@ interface State {
   readAt: number;
   loading: Promise<void> | null;
   write: (host: Host) => Promise<void>;
-  /** The recording each book has here while the synced one isn't on this device yet. */
-  heldRecordings: Map<string, string>;
 }
 
 const states = new WeakMap<object, State>();
@@ -139,7 +138,6 @@ const loadState = async (host: Host, { fresh = false } = {}): Promise<State> => 
       readAt: 0,
       loading: null,
       write: createCoalescedRunner((h: Host) => writeLooks(h, created)),
-      heldRecordings: new Map(),
     };
     states.set(host, created);
     state = created;
@@ -209,6 +207,34 @@ const readFields = (config: Partial<BookConfig>): Map<string, unknown> => {
   return fields;
 };
 
+/** The same of a config in use, which also holds what the book shares with the others. */
+const readOwnFields = (config: Partial<BookConfig>, shared: ViewSettings): Map<string, unknown> =>
+  readFields({
+    ...config,
+    viewSettings: ownViewSettings(config.viewSettings ?? {}, shared),
+    searchConfig: ownSearchConfig({ ...DEFAULT_BOOK_SEARCH_CONFIG, ...config.searchConfig }),
+  });
+
+/**
+ * The look a config was read with, or last saved with. Only what differs from
+ * it was changed by the reader: a config that differs from the list can also be
+ * older than what another device just sent, or be of a file that is damaged.
+ *
+ * It travels with the config: copies of the object share it, and it is never
+ * written to a file.
+ */
+const LOOK_READ = Symbol('klibLookRead');
+interface LookRead {
+  fields: Map<string, unknown>;
+}
+type WithLookRead = { [LOOK_READ]?: LookRead };
+
+/** Notes that `config` shows what a file or the list says, and nothing the reader changed yet. */
+export const markLookRead = <T extends Partial<BookConfig>>(config: T, shared: ViewSettings): T => {
+  const read: LookRead = { fields: readOwnFields(config, shared) };
+  return { ...config, [LOOK_READ]: read };
+};
+
 /** Takes in what a config file says that the list doesn't know, as of `time`. */
 const adopt = (state: State, hash: string, config: Partial<BookConfig>, time: number): void => {
   const look = state.looks.get(hash);
@@ -262,32 +288,36 @@ export const withLook = <T extends Partial<BookConfig>>(
 };
 
 /** The book's look as this device can show it: without a recording whose files aren't here. */
-export const readUsableLook = async (
-  host: Host,
-  hash: string,
-  current: PairedAudiobook | undefined,
-): Promise<BookLook> => {
+export const readUsableLook = async (host: Host, hash: string): Promise<BookLook> => {
   const state = await loadState(host);
   const look = state.looks.get(hash) ?? {};
   const recording = look['audiobook']?.v as PairedAudiobook | undefined;
-  if (!recording || (await hasRecordingFiles(host, recording))) {
-    state.heldRecordings.delete(hash);
-    return look;
-  }
-  state.heldRecordings.set(hash, canonicalJson(current ?? null));
+  if (!recording || (await hasRecordingFiles(host, recording))) return look;
   const { audiobook: _held, ...rest } = look;
   return rest;
 };
 
-/** A book's config file with the look last chosen for the book on any device. Never throws. */
+const parseConfig = (json: string): Partial<BookConfig> | null => {
+  try {
+    const config: unknown = JSON.parse(json);
+    return config && typeof config === 'object' ? config : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A book's config file with the look last chosen for the book on any device; a
+ * damaged file still gets that. Never throws.
+ */
 export const withSyncedLook = async (host: Host, hash: string, json: string): Promise<string> => {
   try {
     const state = await loadState(host);
-    const config = JSON.parse(json) as Partial<BookConfig>;
+    const config = parseConfig(json) ?? {};
     adopt(state, hash, config, config.updatedAt ?? 0);
     if (state.touched.size) void state.write(host).catch(() => {});
     if (!state.looks.has(hash)) return json;
-    return JSON.stringify(withLook(config, await readUsableLook(host, hash, config.audiobook)));
+    return JSON.stringify(withLook(config, await readUsableLook(host, hash)));
   } catch (error) {
     console.warn("[klib sync] a book's look could not be read", error);
     return json;
@@ -295,8 +325,25 @@ export const withSyncedLook = async (host: Host, hash: string, json: string): Pr
 };
 
 /**
- * Called with a book's config before it is saved: what differs from the list
- * was just changed by the reader. Never throws.
+ * Puts the look into the book's config file, so that a backup has it too. A
+ * file that can't be read stays as it is: it finds its look in the list.
+ */
+export const writeLookToFile = async (
+  host: Host & Pick<AppService, 'saveBookConfig'>,
+  book: Book,
+): Promise<void> => {
+  const path = `${book.hash}/config.json`;
+  if (!(await host.exists(path, 'Books'))) return;
+  const look = await readUsableLook(host, book.hash);
+  // Read last: another window may be saving the reader's place.
+  const json = (await host.readFile(path, 'Books', 'text')) as string;
+  const config = parseConfig(json);
+  if (config) await host.saveBookConfig(book, withLook(config, look) as BookConfig);
+};
+
+/**
+ * Called with a book's config before it is saved: dates what the reader changed
+ * since it was read. Never throws.
  */
 export const noteBookLook = async (
   host: Host,
@@ -306,31 +353,28 @@ export const noteBookLook = async (
   now = Date.now(),
 ): Promise<void> => {
   // Read now: the reader may go on changing the same object.
-  const own = readFields({
-    ...config,
-    viewSettings: ownViewSettings(config.viewSettings ?? {}, shared),
-    searchConfig: ownSearchConfig({ ...DEFAULT_BOOK_SEARCH_CONFIG, ...config.searchConfig }),
-  });
-  const recording = canonicalJson(config.audiobook ?? null);
+  const own = readOwnFields(config, shared);
+  // One made from nothing removes nothing.
+  const read: LookRead = (config as WithLookRead)[LOOK_READ] ?? { fields: new Map() };
   try {
     const state = await loadState(host);
     const look = state.looks.get(hash) ?? {};
+    const same = (a: unknown, b: unknown) =>
+      a !== undefined && b !== undefined && canonicalJson(a) === canonicalJson(b);
     let changed = false;
     const stamp = (field: string, v?: unknown) => {
-      // The recording this device has until it gets the synced one.
-      if (field === 'audiobook' && state.heldRecordings.get(hash) === recording) return;
       put(state, hash, field, { t: editTime(look[field]?.t, now), ...(v !== undefined && { v }) });
       changed = true;
     };
     for (const [field, value] of own) {
-      const last = look[field];
-      if (last?.v === undefined || canonicalJson(last.v) !== canonicalJson(value)) {
+      if (!same(value, read.fields.get(field)) && !same(value, look[field]?.v)) {
         stamp(field, value);
       }
     }
-    for (const [field, last] of Object.entries(look)) {
-      if (last.v !== undefined && !own.has(field)) stamp(field);
+    for (const field of read.fields.keys()) {
+      if (!own.has(field) && look[field]?.v !== undefined) stamp(field);
     }
+    read.fields = own;
     if (changed) void eventDispatcher.dispatch(SYNC_WANTED_EVENT);
     if (state.touched.size) await state.write(host);
   } catch (error) {
@@ -354,9 +398,10 @@ export const scanBookLooks = async (host: Host, hashes: string[]): Promise<void>
   await runWithConcurrency(hashes, SCAN_CONCURRENCY, async (hash) => {
     const path = `${hash}/config.json`;
     if (!(await host.exists(path, 'Books'))) return;
-    const config = JSON.parse(
-      (await host.readFile(path, 'Books', 'text')) as string,
-    ) as Partial<BookConfig>;
+    // One that can't be read now is taken in when the book is opened.
+    const json = await host.readFile(path, 'Books', 'text').catch(() => '');
+    const config = parseConfig(json as string);
+    if (!config) return;
     adopt(state, hash, config, config.updatedAt ?? 0);
   });
   state.scanned = true;

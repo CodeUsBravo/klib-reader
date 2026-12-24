@@ -10,7 +10,7 @@ import { useSettingsStore } from './settingsStore';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { DICTIONARY_KIND } from '@/services/sync/adapters/dictionary';
 import { markExplicitProviderOrderPublish } from '@/services/sync/replicaSettingsSync';
-import { noteDictionaryOrderMoved } from '@/services/klib/sync/settingsTimes';
+import { noteDictionaryOrderMoved, noteImportsReplaced } from '@/services/klib/sync/settingsTimes';
 import type { DictionaryPluginControlStore } from '@/services/dictionaries/plugins/controlStore';
 
 const publishDictUpsert = (dict: ImportedDictionary): void => {
@@ -313,6 +313,10 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
       .dictionaries.filter((d) => oldIdSet.has(d.id))
       .map((d) => d.contentId)
       .filter((id): id is string => Boolean(id));
+    noteImportsReplaced(
+      'customDictionaries',
+      oldContentIds.filter((id) => id !== newDict.contentId),
+    );
     set((state) => {
       // Drop all old entries (hard-remove since the disk bundles are gone)
       // and append the new one. Soft-delete isn't needed: the previously
