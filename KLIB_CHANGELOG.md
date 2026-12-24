@@ -458,8 +458,8 @@ Measured on 5,000 made-up books at phone size with the processor slowed 4 times
   one book until the app restarts; after a restart there are one or two,
   differently from run to run. Readest merges such copies by their metadata,
   and the merge and the save race. Same before and after the speed work (8
-  tries each). Find Duplicates lists both when there are two. Fixed, see
-  Unreleased.
+  tries each). Find Duplicates lists both when there are two. Fixed in
+  Android build 8 and Desktop build 4.
 - 7 layout tests (Word Lens, footnote popup) fail in the cloud test machine for
   Readest's own code as well, so they say nothing about KLib.
 - KLib's own menus and messages are only in English; about 110 of its texts have
