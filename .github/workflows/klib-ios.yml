@@ -33,8 +33,8 @@ env:
 
 jobs:
   iphone:
-    # The machines with the iOS 27 SDK, which Readest builds with. macos-26 has
-    # the iOS 26 one: the app is the same, without what only iOS 27 offers.
+    # macos-26 has the iOS 26 SDK, xcode-27 (the other tries) the iOS 27 one that
+    # Readest builds with. The app is the same but for what only iOS 27 offers.
     runs-on: macos-26
     timeout-minutes: 180
     outputs: &started

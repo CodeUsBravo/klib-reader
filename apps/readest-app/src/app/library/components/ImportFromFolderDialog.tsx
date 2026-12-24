@@ -593,7 +593,8 @@ const ImportFromFolderDialog: React.FC<ImportFromFolderDialogProps> = ({
           </BoxedList>
         )}
 
-        <div className='mt-1 flex justify-end gap-2 pb-2'>
+        {/* Always in view: on a phone the choices above are taller than the screen. */}
+        <div className='border-base-200 bg-base-100 sticky bottom-0 z-10 -mx-6 -mb-2 flex justify-end gap-2 border-t px-6 py-3'>
           <button type='button' className='btn btn-ghost btn-sm' onClick={onCancel}>
             {_('Cancel')}
           </button>
